@@ -1,0 +1,7 @@
+{
+  "name": "dump-this",
+  "description": "Create polished, self-contained HTML artifacts and route them to the active publisher.",
+  "author": {
+    "name": "Grippado"
+  }
+}

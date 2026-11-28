@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "dump-this",
+  "version": "1.0.0",
+  "description": "Create polished, self-contained HTML artifacts and route them to the active publisher.",
+  "author": {
+    "name": "Grippado"
+  },
+  "homepage": "https://grippado.github.io/dumps/skill/",
+  "repository": "https://github.com/grippado/dumps",
+  "license": "MIT",
+  "keywords": ["html", "artifact", "report", "dashboard"]
+}

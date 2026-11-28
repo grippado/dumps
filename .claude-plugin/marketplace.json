@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "dumps",
+  "description": "Plugins for the dumps project",
+  "owner": {
+    "name": "Grippado"
+  },
+  "plugins": [
+    {
+      "name": "dump-this",
+      "source": "./agents/plugins/dump-this",
+      "description": "Create polished, self-contained HTML artifacts and route them to the active publisher."
+    }
+  ]
+}

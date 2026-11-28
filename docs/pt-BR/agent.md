@@ -34,11 +34,12 @@ ChatGPT quando o harness o expuser. A skill não troca de conta nem muda silenci
 rota nativa para um host pessoal. Se o harness atual não puder publicar,
 ela deixa o HTML pronto e informa que ainda não publicou.
 
-A skill mora em [`agents/skills/dump-this`](../../agents/skills/dump-this): o `SKILL.md` e as
-receitas em `recipes/`.
+O pacote do plugin mora em [`agents/plugins/dump-this`](../../agents/plugins/dump-this), com a
+skill em `skills/dump-this/` e suas receitas ao lado. O caminho antigo `agents/skills/dump-this`
+continua como link de compatibilidade para o CLI do dumps.
 
 Para ver os limites de conta e compartilhamento dos publicadores nativos, leia
-[`recipes/publishing.md`](../../agents/skills/dump-this/recipes/publishing.md).
+[`recipes/publishing.md`](../../agents/plugins/dump-this/skills/dump-this/recipes/publishing.md).
 
 ## O dial de estilo: do conservador à inovação máxima
 
@@ -59,9 +60,9 @@ movimento reduzido e layout de celular valem em todo nível. Toda página termin
 colofão com o nível e o conceito.
 
 ```text
-/dump-this relatório sóbrio para a diretoria sobre os custos do trimestre
-/dump-this slides para o meetup, com cara de pôster suíço
-/dump-this dashboard do release, inovação máxima
+Faça um relatório sóbrio para a diretoria sobre os custos do trimestre.
+Faça slides para o meetup com cara de pôster suíço.
+Faça um dashboard do release com inovação máxima.
 ```
 
 Veja um exemplo de cada tipo e nível em
@@ -76,31 +77,20 @@ page nos quatro níveis. Veja o [formato e o validador](style-packs.md) para cri
 
 ## Claude Code
 
-**Só a skill (sem clonar nada).** Rode num terminal qualquer; isso baixa a skill e descompacta na
-pasta de skills do Claude Code:
+**Instalação recomendada, pelo plugin.** O marketplace baixa a skill do repositório e mantém a
+instalação ligada ao catálogo:
 
 ```bash
-mkdir -p ~/.claude/skills
+claude plugin marketplace add grippado/dumps
+claude plugin install dump-this@dumps
 ```
 
-```bash
-curl -fsSL https://grippado.github.io/dumps/dump-this.zip -o /tmp/dump-this.zip
-```
+Em uma sessão nova, invoque `/dump-this:dump-this um relatório do que mudou nesta PR` ou peça o
+artefato em palavras. Atualize com `claude plugin update dump-this@dumps`; no perfil Cangaço, o
+marketplace fica com atualização automática ligada.
 
-```bash
-unzip -oq /tmp/dump-this.zip -d ~/.claude/skills
-```
-
-Abra uma sessão nova do Claude Code e digite:
-
-```text
-/dump-this um relatório do que mudou nesta PR
-```
-
-Também dá para só pedir ("faz um dump disso em slides"): a skill se ativa sozinha.
-
-**Com o CLI do dumps (para também publicar no seu domínio).** Clone o repo uma vez e rode o
-instalador de dentro da pasta do repo (`cli/dumps` é o script do CLI dentro do repo):
+**Com o CLI do dumps (para publicar também no seu domínio).** Clone o repo uma vez e coloque só o
+CLI no PATH; a skill já vem pelo plugin:
 
 ```bash
 git clone https://github.com/grippado/dumps
@@ -111,35 +101,28 @@ cd dumps
 ```
 
 ```bash
-cli/dumps install-agent claude
+ln -s "$PWD/cli/dumps" ~/.local/bin/dumps
 ```
-
-Isso cria symlinks de `agents/skills/dump-this` para `~/.claude/skills/dump-this` e do comando
-para `~/.claude/commands/dump-this.md`, então um `git pull` no repo atualiza tudo
-(`CLAUDE_CONFIG_DIR` é respeitado). Coloque o CLI no PATH para a skill conseguir publicar:
-`ln -s "$PWD/cli/dumps" ~/.local/bin/dumps`.
 
 ## Codex
 
-**Só a skill (sem clonar nada):**
+Instale pelo marketplace para que o Codex atualize a skill pelo repositório:
 
 ```bash
-mkdir -p ~/.codex/skills
+codex plugin marketplace add grippado/dumps
+codex plugin add dump-this@dumps
 ```
 
-```bash
-curl -fsSL https://grippado.github.io/dumps/dump-this.zip -o /tmp/dump-this.zip
-```
+Depois peça o artefato em palavras ("faz um dump disso como dashboard"). Para atualizar, rode
+`codex plugin marketplace upgrade dumps`.
 
-```bash
-unzip -oq /tmp/dump-this.zip -d ~/.codex/skills
-```
+Para publicar uma atualização, edite o pacote em `agents/plugins/dump-this/skills/dump-this/`,
+incremente `version` em `agents/plugins/dump-this/plugin.json` e publique a mudança no repositório.
+O Claude Code acompanha a origem Git porque o manifesto dele omite uma versão fixa. O ZIP é
+regenerado pelo workflow do Pages apenas para o claude.ai.
 
-Abra uma sessão nova do Codex e peça um dump em palavras ("faz um dump disso como dashboard").
-
-**Com o CLI do dumps:** de dentro da pasta do repo clonado (veja Claude Code acima), rode
-`cli/dumps install-agent codex`. Ele cria o symlink da skill em `~/.codex/skills/dump-this` e o
-prompt `/prompts:dump-this` em `~/.codex/prompts/dump-this.md` (`CODEX_HOME` é respeitado).
+**Com o CLI do dumps:** de dentro do repo clonado (veja Claude Code acima), coloque `cli/dumps` no
+PATH com `ln -s "$PWD/cli/dumps" ~/.local/bin/dumps`.
 
 ## claude.ai (Skills)
 
@@ -184,7 +167,7 @@ dumps publish <página> --title "<título>" --hidden --source agent
 ## Publicação Enterprise e interna
 
 Para o serviço interno `dumps.<domínio-da-org>`, use a receita de entrega Enterprise em
-[`recipes/enterprise.md`](../../agents/skills/dump-this/recipes/enterprise.md) e o
+[`recipes/enterprise.md`](../../agents/plugins/dump-this/skills/dump-this/recipes/enterprise.md) e o
 [guia de configuração Enterprise](enterprise.md). Ela usa um perfil do CLI e um servidor
 gerenciados pela organização; `--hidden` não é controle de acesso. O guia cobre proteção do host
 inteiro de artefatos por SSO ou VPN, autenticação do admin e distribuição da skill. Harnesses que

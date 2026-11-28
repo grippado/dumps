@@ -3,7 +3,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: [site/**, agents/skills/dump-this/style-packs/**, .github/workflows/pages.yml]
+    paths: [site/**, agents/plugins/dump-this/**, agents/chatgpt/instructions.md, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -25,9 +25,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: package the dump-this skill for claude.ai
         run: |
-          cd agents/skills
-          zip -qr ../../site/dump-this.zip dump-this
-          cp ../chatgpt/instructions.md ../../site/dump-this-chatgpt.txt
+          cd agents/plugins/dump-this/skills
+          zip -qr ../../../../site/dump-this.zip dump-this
+          cp ../../../../agents/chatgpt/instructions.md ../../../../site/dump-this-chatgpt.txt
       - name: package the public style pack preview
         run: |
           mkdir -p site/style-packs/schema

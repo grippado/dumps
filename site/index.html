@@ -179,7 +179,7 @@ html[lang="en"] [data-lang-show="en"],html[lang="pt-BR"] [data-lang-show="pt-BR"
 <span class="o">https://dumps.example.com/k3v7q2xz9a/</span>
 
 <span class="c" data-i18n="term_c2"># or let your agent do it</span>
-<span class="p">&gt; </span>/dump-this slides from notes.md about the launch
+<span class="p">&gt; </span>Make slides from notes.md about the launch.
 <span class="o">https://dumps.example.com/launch-deck/</span></pre>
   </div>
 </header>
@@ -240,10 +240,10 @@ html[lang="en"] [data-lang-show="en"],html[lang="pt-BR"] [data-lang-show="pt-BR"
     </div>
     <p class="dialnote" data-i18n="dial_note">Set the style in plain words, from conservative to master innovation. It never falls back to the default artifact look: no centered gradient hero, no three identical cards, no emoji icons.</p>
     <div class="harness">
-      <div class="card"><span class="tag">Claude Code</span><pre>curl -fsSL https://grippado.github.io/dumps/dump-this.zip -o /tmp/dump-this.zip
-unzip -oq /tmp/dump-this.zip -d ~/.claude/skills</pre><p data-i18n="h1_p">Run it in any terminal, no clone needed. Then type /dump-this in a new session and say what you want.</p></div>
-      <div class="card"><span class="tag">Codex</span><pre>curl -fsSL https://grippado.github.io/dumps/dump-this.zip -o /tmp/dump-this.zip
-unzip -oq /tmp/dump-this.zip -d ~/.codex/skills</pre><p data-i18n="h2_p">Same zip, Codex's skills folder. Then ask for a dump in plain words in a new session.</p></div>
+      <div class="card"><span class="tag">Claude Code</span><pre>claude plugin marketplace add grippado/dumps
+claude plugin install dump-this@dumps</pre><p data-i18n="h1_p">Install from the plugin marketplace. Then invoke /dump-this:dump-this or ask for a page in plain words.</p></div>
+      <div class="card"><span class="tag">Codex</span><pre>codex plugin marketplace add grippado/dumps
+codex plugin add dump-this@dumps</pre><p data-i18n="h2_p">Install from the plugin marketplace, then ask for a page in plain words. Refresh with codex plugin marketplace upgrade dumps.</p></div>
       <div class="card"><span class="tag">claude.ai</span><a class="btn primary small" href="dump-this.zip" download data-i18n="h3_btn">Download dump-this.zip</a><p data-i18n="h3_p">Upload in Settings, Capabilities, Skills. The Artifact stays in the signed-in account and follows its sharing rules.</p></div>
       <div class="card"><span class="tag">ChatGPT</span><a class="btn small" href="dump-this-chatgpt.txt" data-i18n="h4_btn">Get the instructions</a><p data-i18n="h4_p">Paste into a custom GPT or Project. Use Sites in the active workspace when available; otherwise, the page is delivered in canvas.</p></div>
     </div>
@@ -256,7 +256,7 @@ unzip -oq /tmp/dump-this.zip -d ~/.codex/skills</pre><p data-i18n="h2_p">Same zi
         <div class="ctas"><a class="btn primary" href="skill/" data-i18n="agent_meet">Meet the specialists</a><a class="btn" href="examples/" data-i18n="agent_examples">See the examples</a><a class="btn" href="https://github.com/grippado/dumps/blob/main/docs/agent.md" data-i18n="agent_doc">Read the skill guide</a></div>
       </div>
       <div class="chat" aria-label="Example conversation">
-        <div class="msg u"><code>/dump-this</code> <span data-i18n="chat_u">a dashboard of this week's deploys from deploys.csv</span></div>
+        <div class="msg u"><span data-i18n="chat_u">Make a dashboard of this week's deploys from deploys.csv.</span></div>
         <div class="msg a"><span data-i18n="chat_a1">On the personal dumps route: a dashboard with KPI tiles and inline charts from the 42 rows, published hidden for review:</span><br><span class="url">https://dumps.example.com/deploys-w47/</span><br><span data-i18n="chat_a2">Review it and click Publicar in the admin, or run</span> <code>dumps unarchive deploys-w47</code>.</div>
       </div>
     </div>
@@ -375,12 +375,12 @@ c5_h:"Seu login, suas regras",c5_p:"O admin valida o JWT do Cloudflare Access ou
 c6_h:"Métricas opcionais",c6_p:"Ligue o GA4 com um ID: visitas, compartilhamentos por canal e modo limpo, sem republicar nada.",
 agent_h:"Um dump feito por especialista, no seu harness favorito",agent_sub:"A mesma skill cria a página e a envia ao publicador escolhido pelo perfil ativo: um servidor dumps configurado num perfil de máquina pessoal com acesso ao CLI, Claude Artifacts ou ChatGPT Sites nativos na conta de trabalho autenticada quando o harness os expuser, ou outro publicador disponível. Ela não troca de conta nem usa um fallback silencioso.",
 s1_b:"Relatório",s1_s:"por um analista sênior",s2_b:"História",s2_s:"por um editor de revista",s3_b:"Slides",s3_s:"por um coach de apresentação",s4_b:"Dashboard",s4_s:"por um especialista em visualização",s5_b:"Documento",s5_s:"por um redator técnico",s6_b:"Comparação",s6_s:"por um conselheiro de decisão",s7_b:"Changelog",s7_s:"por um gerente de release",s8_b:"Landing",s8_s:"por um marketing de produto",
-h1_p:"Rode num terminal qualquer, sem clonar nada. Depois digite /dump-this numa sessão nova e diga o que quer.",h2_p:"O mesmo zip, na pasta de skills do Codex. Depois peça um dump em palavras numa sessão nova.",h3_btn:"Baixar dump-this.zip",h3_p:"Suba em Configurações, Capacidades, Skills. O Artifact fica na conta autenticada e segue as regras de compartilhamento dela.",h4_btn:"Pegar as instruções",h4_p:"Cole num GPT personalizado ou Projeto. Use Sites no workspace ativo quando disponível; caso contrário, a página é entregue no canvas.",
+h1_p:"Instale pelo marketplace de plugins. Depois invoque /dump-this:dump-this ou peça uma página em palavras.",h2_p:"Instale pelo marketplace de plugins, peça uma página em palavras e atualize com codex plugin marketplace upgrade dumps.",h3_btn:"Baixar dump-this.zip",h3_p:"Suba em Configurações, Capacidades, Skills. O Artifact fica na conta autenticada e segue as regras de compartilhamento dela.",h4_btn:"Pegar as instruções",h4_p:"Cole num GPT personalizado ou Projeto. Use Sites no workspace ativo quando disponível; caso contrário, a página é entregue no canvas.",
 d1_b:"Clássico",d1_s:"\"sóbrio, para a diretoria\"",d2_b:"Refinado",d2_s:"\"limpo, minimalista\"",d3_b:"Ousado",d3_s:"o padrão",d4_b:"Experimental",d4_s:"\"inovação máxima\"",
 dial_note:"Escolha o estilo em palavras, do conservador à inovação máxima. Ela nunca cai no visual padrão de artefato: nada de abertura centralizada com gradiente, três cards iguais ou emoji como ícone.",
 flow_cli:'Para publicar a partir do agente, clone o repo e rode o instalador de dentro da pasta dele: <code>git clone https://github.com/grippado/dumps &amp;&amp; cd dumps &amp;&amp; cli/dumps install-agent all</code>',
 flow_h:"O perfil ativo escolhe o publicador",flow_sub:"Perfil de máquina pessoal com acesso ao CLI: publique no host dumps configurado, oculto para revisão. Perfil hospedado de trabalho: use o Claude Artifact ou ChatGPT Site nativo da conta já autenticada quando o harness expuser esse publicador. A conta ou workspace controla a visibilidade; harnesses sem essa capacidade entregam o HTML sem cruzar contas.",publisher_policy:'Defina <code>DUMP_THIS_PUBLISHER</code>: <code>dumps</code> usa o host configurado; <code>native</code> usa o publicador autenticado; <code>file</code> mantém o HTML local; <code>auto</code> prioriza o publicador nativo e depois um CLI verificado. Artifacts do Claude for Work ficam dentro da organização. Sites do ChatGPT começam privados; publicação pública no Enterprise exige permissão do workspace. <a href="https://support.claude.com/en/articles/9547008-discover-publish-customize-and-share-artifacts">Compartilhamento no Claude</a> · <a href="https://help.openai.com/en/articles/20001338-managing-chatgpt-sites-for-your-workspace">Acesso ao ChatGPT Sites</a>.',agent_doc:"Ler o guia da skill",agent_examples:"Ver os exemplos",agent_meet:"Conheça os especialistas",new_b:"Novo",new_s:"dump-this: oito especialistas fazem os seus artefatos, em qualquer harness",
-chat_u:"um dashboard dos deploys da semana a partir do deploys.csv",chat_a1:"No perfil pessoal com CLI: montei um dashboard com KPIs e gráficos inline a partir das 42 linhas e publiquei oculto para revisão:",chat_a2:"Revise e clique em Publicar no admin, ou rode",
+chat_u:"Faça um dashboard dos deploys desta semana a partir de deploys.csv.",chat_a1:"No perfil pessoal com CLI: montei um dashboard com KPIs e gráficos inline a partir das 42 linhas e publiquei oculto para revisão:",chat_a2:"Revise e clique em Publicar no admin, ou rode",
 built_with:"Feito de ponta a ponta com",
 rec_h:"Receitas para o seu dumps.SEUDOMINIO",rec_sub:"Escolha a máquina que você tem e o jeito de chegar nela. Cada receita é um doc no repo.",
 r1_t:"Celular velho",r1_p:"O setup original: serviços runit, Caddy, Cloudflare Tunnel e Access na frente do admin.",
