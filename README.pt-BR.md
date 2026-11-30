@@ -49,7 +49,8 @@ controlam quem pode ver um Artifact ou Site nativo.
 
 - Publicação de um arquivo `.html` ou de uma pasta com `index.html`; cada dump recebe um id aleatório curto (ou o que você escolher com `--id`).
 - Home pública com cards e miniaturas, alternância entre quadro e lista e links em destaque opcionais.
-- Barra no topo de cada dump com botão de compartilhar (WhatsApp, Telegram, copiar link, compartilhamento nativo em telas de toque) e modo limpo (tecla Esc) que esconde a barra e o rodapé.
+- Barra no topo de cada dump com menu de compartilhamento (compartilhamento nativo quando disponível, WhatsApp, Telegram, copiar link, copiar HTML e exportar HTML), logo com link para a home e modo limpo (tecla Esc) que esconde a barra e o rodapé.
+- Home instalável como app (manifest e ícones), sem cache offline. Atrás de um login como o Cloudflare Access, o manifest é pedido com credenciais.
 - Rodapé com a URL do dump e os autores.
 - Tags Open Graph e Twitter card injetadas em cada arquivo HTML publicado, com a miniatura como imagem de prévia.
 - Google Analytics 4 opcional (`DUMPS_GA_ID`).

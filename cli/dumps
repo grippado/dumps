@@ -44,14 +44,16 @@ fi
 GA_ID="$(tr -d '[:space:]' <<<"${DUMPS_GA_ID:-}")"
 DEFAULT_AUTHORS="${DUMPS_AUTHORS:-}"
 BLOCKED_PATHS=()
-IFS=':' read -r -a _blocked_raw <<<"${DUMPS_BLOCKED_PATHS:-}"
-for _p in "${_blocked_raw[@]}"; do
-  [[ -n "$_p" ]] || continue
-  [[ "$_p" != \~ ]] || _p="$HOME"
-  [[ "$_p" != \~/* ]] || _p="$HOME/${_p#\~/}"
-  BLOCKED_PATHS+=("$_p")
-done
-unset _p _blocked_raw
+if [[ -n "${DUMPS_BLOCKED_PATHS:-}" ]]; then
+  IFS=':' read -r -a _blocked_raw <<<"$DUMPS_BLOCKED_PATHS"
+  for _p in "${_blocked_raw[@]}"; do
+    [[ -n "$_p" ]] || continue
+    [[ "$_p" != \~ ]] || _p="$HOME"
+    [[ "$_p" != \~/* ]] || _p="$HOME/${_p#\~/}"
+    BLOCKED_PATHS+=("$_p")
+  done
+  unset _p _blocked_raw
+fi
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=30)
 _THUMB_PROFILE=""
 [[ "$ROOT" != *"'"* ]] || { echo "erro: DUMPS_ROOT não pode ter aspas simples" >&2; exit 1; }
@@ -136,16 +138,18 @@ machine_name() {
 
 guard_blocked() {
   local src="$1" root rroot
-  for root in "${BLOCKED_PATHS[@]}"; do
-    [[ -n "$root" ]] || continue
-    rroot="$(realpath "$root" 2>/dev/null || echo "$root")"
-    case "$src/" in
-      "$rroot/"*) die 2 "publicação bloqueada: origem dentro de $root (DUMPS_BLOCKED_PATHS)" ;;
-    esac
-    case "$rroot/" in
-      "$src/"*) die 2 "publicação bloqueada: a origem contém $root (DUMPS_BLOCKED_PATHS)" ;;
-    esac
-  done
+  if [[ ${#BLOCKED_PATHS[@]} -gt 0 ]]; then
+    for root in "${BLOCKED_PATHS[@]}"; do
+      [[ -n "$root" ]] || continue
+      rroot="$(realpath "$root" 2>/dev/null || echo "$root")"
+      case "$src/" in
+        "$rroot/"*) die 2 "publicação bloqueada: origem dentro de $root (DUMPS_BLOCKED_PATHS)" ;;
+      esac
+      case "$rroot/" in
+        "$src/"*) die 2 "publicação bloqueada: a origem contém $root (DUMPS_BLOCKED_PATHS)" ;;
+      esac
+    done
+  fi
 }
 
 check_symlinks() {
@@ -160,8 +164,13 @@ check_symlinks() {
 }
 
 dumpsd_version() {
-  local h
-  h="$(git -C "$REPO_ROOT" log -1 --format=%h -- server 2>/dev/null || true)"
+  local h tagged
+  tagged="$(git -C "$REPO_ROOT" describe --tags --exact-match HEAD 2>/dev/null || true)"
+  if [[ "$tagged" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+    h="${BASH_REMATCH[1]}"
+  else
+    h="$(git -C "$REPO_ROOT" log -1 --format=%h -- server 2>/dev/null || true)"
+  fi
   [[ -n "$h" ]] || return 0
   if [[ -n "$(git -C "$REPO_ROOT" status --porcelain -- server 2>/dev/null)" ]]; then
     h="$h-dirty"
@@ -272,10 +281,12 @@ serve_args() {
       args="$args --team $DUMPS_ACCESS_TEAM --aud $DUMPS_ACCESS_AUD" ;;
     tailscale)
       read -r -a allow <<<"${DUMPS_TAILSCALE_ALLOW:-}"
-      for a in "${allow[@]}"; do
-        safe_arg DUMPS_TAILSCALE_ALLOW "$a"
-        args="$args --allow $a"
-      done ;;
+      if [[ ${#allow[@]} -gt 0 ]]; then
+        for a in "${allow[@]}"; do
+          safe_arg DUMPS_TAILSCALE_ALLOW "$a"
+          args="$args --allow $a"
+        done
+      fi ;;
     none) die 1 "DUMPS_AUTH=none não vale para serviço: sem login, qualquer pedido que chegue pelo proxy ou túnel apagaria dumps. Use dumps serve-local" ;;
     *) die 1 "DUMPS_AUTH precisa ser access ou tailscale" ;;
   esac
@@ -532,8 +543,14 @@ publish() {
   [[ -f "$BAR_JS" ]] || die 1 "barra não encontrada: $BAR_JS"
   [[ -z "$GA_ID" ]] || ga_enabled || die 1 "DUMPS_GA_ID inválido: $GA_ID"
   local bar_version authors_doc
-  [[ ${#authors[@]} -gt 0 ]] || IFS=';' read -r -a authors <<<"$DEFAULT_AUTHORS"
-  authors_doc="$(authors_json "${authors[@]}")"
+  if [[ ${#authors[@]} -eq 0 && -n "$DEFAULT_AUTHORS" ]]; then
+    IFS=';' read -r -a authors <<<"$DEFAULT_AUTHORS"
+  fi
+  if [[ ${#authors[@]} -gt 0 ]]; then
+    authors_doc="$(authors_json "${authors[@]}")"
+  else
+    authors_doc="[]"
+  fi
 
   preflight
   require_dumpsd_capability prepare

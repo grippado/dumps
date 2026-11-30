@@ -121,6 +121,9 @@ func renderLocked(root, baseURL string, ga bool) error {
 	}
 	listing := renderListing(items, baseURL)
 	home := renderHome(items, baseURL, ver, site)
+	if err := ensurePWAAssets(root); err != nil {
+		return err
+	}
 
 	listingPath := filepath.Join(root, site.ListingDir, "index.html")
 	homePath := filepath.Join(root, "dumps", "index.html")

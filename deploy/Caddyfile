@@ -9,6 +9,8 @@
 # Public dumps: only the dumps/ folder, clean URLs, no listing, dotfiles hidden.
 :8081 {
 	bind 127.0.0.1
+	@manifest path /manifest.webmanifest
+	header @manifest Content-Type application/manifest+json
 	root * /home/you/dumps
 	encode gzip
 	@index path_regexp idx ^(.*/)index\.html$
