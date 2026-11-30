@@ -24,6 +24,13 @@ If the selected publisher is missing or does not expose a publish operation, kee
 HTML or a native preview and say that it is not published yet. Never silently route to a different
 publisher because it is available.
 
+## Register artifacts in Violeet
+
+After a successful `dumps publish`, use the URL returned by the CLI. When `violeet-link` is
+available in the current run, register it with `violeet-link artifact "<title>" "<published URL>"`
+so the artifact appears in that Violeet session's links. If the helper is unavailable or rejects
+the link, report the successful publication separately and do not claim that Violeet registered it.
+
 ## Native publisher behavior
 
 - **Claude Artifacts:** In claude.ai, create the page as a native Artifact. Use the active Claude
