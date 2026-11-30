@@ -45,7 +45,7 @@ publisher. The account and workspace control who can see a native artifact or Si
 
 - Publish a `.html` file or a folder with `index.html`; each dump gets a short random id (or one you choose with `--id`).
 - Public home page with cards and thumbnails, a grid/list toggle and optional featured links.
-- Top bar on every dump with a share button (WhatsApp, Telegram, copy link, native share on touch devices) and a clean mode (press Esc) that hides the bar and footer.
+- Top bar on every dump with a share menu (native share where supported, WhatsApp, Telegram, copy link and HTML export) and a clean mode (press Esc) that hides the bar and footer.
 - Footer with the dump URL and authors.
 - Open Graph and Twitter card tags injected into every published HTML file, with a thumbnail as preview image.
 - Optional GA4 (`DUMPS_GA_ID`).

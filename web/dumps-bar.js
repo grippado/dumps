@@ -38,6 +38,7 @@
 
   const notice = (msg) => {
     const host = document.createElement("div");
+    host.dataset.dumpsRuntime = "";
     const sr = host.attachShadow({ mode: "open" });
     sr.innerHTML = `<style>
       :host{all:initial;position:fixed;top:16px;right:16px;z-index:2147483647}
@@ -91,6 +92,29 @@
   const typing = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
   const LINK = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.4 1.4M14 10a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.4-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const DOWNLOAD = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 17v3h14v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const exportHTML = (title) => {
+    const copy = document.documentElement.cloneNode(true);
+    copy.querySelectorAll("dumps-bar, dumps-footer, #dumps-chrome-space, [data-dumps-runtime]").forEach((el) => el.remove());
+    copy.querySelectorAll("script[src]").forEach((script) => {
+      try {
+        const src = new URL(script.getAttribute("src"), location.href);
+        if (src.origin === location.origin && src.pathname.endsWith("/_/dumps-bar.js")) script.remove();
+      } catch {}
+    });
+    const fileName = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "dumps";
+    const blob = new Blob(["<!doctype html>\n", copy.outerHTML], { type: "text/html;charset=utf-8" });
+    const objectURL = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectURL;
+    link.download = fileName + ".html";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
+  };
 
   const CSS = `
     :host{all:initial;display:block;position:fixed;top:0;left:0;right:0;width:100%;z-index:2147483647;
@@ -153,11 +177,13 @@
           <div class="right">
             <span class="cw"><button class="clean" aria-label="Modo limpo: esconder barra e rodapé (Esc)" title="Modo limpo (Esc)">${EYE_OFF}</button>
               <span class="tip" role="note"><span class="tm"></span><button class="x" aria-label="Fechar dica">×</button></span></span>
-            <button class="share" aria-haspopup="menu" aria-expanded="false">${SHARE}<span class="label">Compartilhar</span></button>
+            <button class="share" aria-label="Compartilhar" aria-haspopup="menu" aria-expanded="false">${SHARE}<span class="label">Compartilhar</span></button>
             <div class="menu" role="menu">
+              <button class="item native" role="menuitem" data-k="native">${SHARE}Compartilhar…</button>
               <button class="item wa" role="menuitem" data-k="whatsapp">${WA}WhatsApp</button>
               <button class="item tg" role="menuitem" data-k="telegram">${TG}Telegram</button>
               <button class="item cp" role="menuitem" data-k="copy">${LINK}Copiar link</button>
+              <button class="item export" role="menuitem" data-k="export-html">${DOWNLOAD}Exportar HTML</button>
             </div>
           </div>
         </div>
@@ -167,6 +193,7 @@
       root.querySelector(".brand b").textContent = dot > 0 ? host.slice(0, dot) : host;
       root.querySelector(".brand i").textContent = dot > 0 ? host.slice(dot) : "";
       track(this, "top");
+      if (typeof navigator.share !== "function") root.querySelector(".native").remove();
       root.querySelector(".title").textContent = title;
       root.querySelector(".title").title = title;
       const btn = root.querySelector(".share");
@@ -194,18 +221,27 @@
         enterClean();
       });
 
-      btn.addEventListener("click", async (e) => {
+      btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (touch && navigator.share) {
-          try { await navigator.share({ title, url }); emit("native"); return; }
-          catch (err) { if (err && err.name === "AbortError") return; }
-        }
         setOpen(!menu.classList.contains("open"));
       });
       menu.addEventListener("click", async (e) => {
         const k = e.target.closest("[data-k]")?.dataset.k;
         if (!k) return;
         setOpen(false);
+        if (k === "native") {
+          try { await navigator.share({ title, url }); emit("native"); }
+          catch (err) { if (err && err.name !== "AbortError") say("Não foi possível compartilhar"); }
+          return;
+        }
+        if (k === "export-html") {
+          try {
+            exportHTML(title);
+            say("HTML exportado ✓");
+            emit("export-html");
+          } catch { say("Não foi possível exportar HTML"); }
+          return;
+        }
         const text = `${title} ${url}`;
         if (k === "whatsapp") window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
         if (k === "telegram") window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`, "_blank", "noopener");

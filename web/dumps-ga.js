@@ -16,6 +16,7 @@
   const s = document.createElement("script");
   s.async = true;
   s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(id);
+  s.dataset.dumpsRuntime = "";
   (document.head || document.documentElement).appendChild(s);
   addEventListener("dumps-share", (e) => {
     window.gtag("event", "share", { method: (e.detail && e.detail.method) || "unknown", content_type: "dump", item_id: dump });
@@ -29,6 +30,7 @@
     : { msg: "We use Google Analytics, only after you accept, to count visits and shares. No ads.", ok: "Accept", no: "Decline", label: "Cookie notice" };
   const show = () => {
     const host = document.createElement("div");
+    host.dataset.dumpsRuntime = "";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       :host{all:initial}
