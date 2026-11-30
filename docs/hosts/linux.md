@@ -70,7 +70,7 @@ Copy `deploy/Caddyfile` to the server (for example `/etc/caddy/Caddyfile`) and r
 - `127.0.0.1:8081`: public, serves only `dumps/`
 - `127.0.0.1:8080`: admin, proxies `/_dumps/api/*` to `dumpsd` on `:8090` and serves the listing from `admin/`
 
-The file turns off `auto_https` and the Caddy admin API (`admin off`), because TLS lives in the tunnel. Reload Caddy.
+The file turns off `auto_https` and the Caddy admin API (`admin off`), because TLS lives in the tunnel. Reload Caddy. If you are upgrading, copy the two `@manifest` lines into your existing Caddyfile so `/manifest.webmanifest` is served as `application/manifest+json`, then run `dumps regen` to write the home page, manifest and icons.
 
 ```bash
 sudo systemctl reload caddy

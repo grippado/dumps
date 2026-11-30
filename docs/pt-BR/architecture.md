@@ -27,9 +27,11 @@ Todos os caminhos são relativos a `DUMPS_ROOT` (padrão: a home do usuário ssh
 bin/dumpsd                  o binário do servidor
 dumps/                      pasta pública
   index.html                home (gravada pelo render)
+  manifest.webmanifest      manifest do web app (gravado pelo render)
   <id>/                     uma pasta por dump
   _/dumps-bar.js            barra, rodapé e GA4 opcional, compartilhados por todos os dumps
   _/thumbs/<id>.jpg         miniaturas
+  _/*.png, _/*.svg          favicon e ícones do app (gravados pelo render)
 dumps-meta/
   <id>.json                 manifest de cada dump
   .site.json                configuração opcional do site (veja configuration.md)

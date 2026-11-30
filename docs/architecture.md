@@ -27,9 +27,11 @@ All paths are relative to `DUMPS_ROOT` (default: the ssh home directory; in loca
 bin/dumpsd                  the server binary
 dumps/                      public docroot
   index.html                home page (written by render)
+  manifest.webmanifest      web app manifest (written by render)
   <id>/                     one folder per dump
   _/dumps-bar.js            bar, footer and optional GA4 script, shared by all dumps
   _/thumbs/<id>.jpg         thumbnails
+  _/*.png, _/*.svg          favicon and app icons (written by render)
 dumps-meta/
   <id>.json                 manifest of each dump
   .site.json                optional site config (see configuration.md)

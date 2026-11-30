@@ -111,5 +111,8 @@ func (s *server) sendFile(w http.ResponseWriter, r *http.Request, name string) {
 		return
 	}
 	defer f.Close()
+	if filepath.Ext(name) == ".webmanifest" {
+		w.Header().Set("Content-Type", "application/manifest+json")
+	}
 	http.ServeContent(w, r, filepath.Base(name), st.ModTime(), f)
 }
