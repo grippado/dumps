@@ -18,7 +18,15 @@ segue a receita dele:
 Toda página segue também uma base comum: tema claro e escuro, legível no celular, acessível,
 resposta primeiro e só dados reais (a skill nunca inventa número, data ou citação).
 
-**O publicador segue o perfil ativo.** Defina `DUMP_THIS_PUBLISHER` como `dumps`, `native`, `file`
+**A skill pergunta onde publicar.** Antes de entregar, ela oferece os destinos dumps que você
+registrou ([`dumps dest add`](configuration.md#destinos)), um Claude Artifact quando roda no Claude,
+o ChatGPT Sites quando roda no ChatGPT ou no Codex, e só o arquivo HTML (sem destino registrado,
+oferece a config padrão do dumps, depois de verificada). Ela não pergunta quando o pedido já diz o
+destino, quando você já escolheu um para a mesma página, quando o perfil é `file` ou quando a
+execução não é interativa. Com o perfil
+`native`, nenhum destino dumps é oferecido.
+
+**O perfil define a recomendação e a rota sem interação.** Defina `DUMP_THIS_PUBLISHER` como `dumps`, `native`, `file`
 ou `auto`:
 
 | Valor | Entrega |
@@ -168,7 +176,8 @@ instruções.
 
 ## Publicando com o dumps
 
-Quando o perfil ativo seleciona `DUMP_THIS_PUBLISHER=dumps` e o comando `dumps` confirma o servidor
+Quando você escolhe um destino dumps (ou, sem pergunta, o perfil seleciona
+`DUMP_THIS_PUBLISHER=dumps`) e o comando `dumps` confirma o servidor
 esperado, a skill publica por você:
 
 ```bash

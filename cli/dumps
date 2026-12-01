@@ -24,6 +24,95 @@ load_config() {
     export "$key=$val"
   done <"$DUMPS_CONFIG"
 }
+config_value() {
+  local file="$1" want="$2" line val
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^[[:space:]]*(DUMPS_[A-Z0-9_]+)=(.*)$ && "${BASH_REMATCH[1]}" == "$want" ]] || continue
+    val="${BASH_REMATCH[2]}"
+    if [[ "$val" =~ ^\"(.*)\"$ || "$val" =~ ^\'(.*)\'$ ]]; then
+      val="${BASH_REMATCH[1]}"
+    fi
+    val="${val//\$HOME/$HOME}"
+    [[ "$val" != \~/* ]] || val="$HOME/${val#\~/}"
+    echo "$val"
+    return 0
+  done <"$file"
+}
+
+DEST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dumps/destinations"
+DEST=""
+ARGS=()
+
+valid_url() {
+  [[ "$1" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]
+}
+
+destination_problem() {
+  local file="$1" host root
+  host="$(config_value "$file" DUMPS_HOST)"
+  root="$(config_value "$file" DUMPS_ROOT)"
+  [[ -n "$host" ]] || { echo "não define DUMPS_HOST"; return 0; }
+  local url
+  url="$(config_value "$file" DUMPS_URL)"
+  valid_url "${url%/}" || { echo "precisa de DUMPS_URL no formato http(s)://host[:porta]"; return 0; }
+  if [[ "$host" == local && "$root" != /* ]]; then
+    echo "usa DUMPS_HOST=local e precisa de DUMPS_ROOT absoluto"
+  fi
+}
+
+valid_dest() {
+  [[ "$1" =~ ^[a-z0-9][a-z0-9.-]{0,62}$ ]] || return 1
+  case "$1" in artifact|auto|chatgpt|claude|dumps|file|native|sites) return 1 ;; esac
+}
+
+split_dest_flag() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --to)
+        [[ $# -ge 2 && -z "$DEST" ]] || { echo "erro: use --to <destino> uma única vez" >&2; exit 1; }
+        DEST="$2"
+        valid_dest "$DEST" || { echo "erro: destino inválido: $DEST" >&2; exit 1; }
+        shift 2 ;;
+      --to=*|-to)
+        echo "erro: use --to <destino>, separado por espaço" >&2; exit 1 ;;
+      --title|--author|--id|--source)
+        ARGS+=("$1")
+        shift
+        if [[ $# -gt 0 ]]; then
+          [[ "$1" != --to && "$1" != --to=* && "$1" != -to ]] || { echo "erro: falta o valor antes de --to" >&2; exit 1; }
+          ARGS+=("$1")
+          shift
+        fi ;;
+      *) ARGS+=("$1"); shift ;;
+    esac
+  done
+}
+
+use_destination() {
+  local file="$DEST_DIR/$DEST.conf" blocked env_blocked base_blocked own_blocked base_authors problem
+  [[ -f "$file" ]] || { echo "erro: destino desconhecido ou sem arquivo: $DEST (veja: dumps dest list)" >&2; exit 1; }
+  problem="$(destination_problem "$file")"
+  [[ -z "$problem" ]] || { echo "erro: o destino $DEST $problem" >&2; exit 1; }
+  base_authors="$(config_value "$DUMPS_CONFIG" DUMPS_AUTHORS)"
+  if [[ -z "${DUMPS_AUTHORS+x}" && -n "$base_authors" && -z "$(config_value "$file" DUMPS_AUTHORS)" ]]; then
+    export DUMPS_AUTHORS="$base_authors"
+  fi
+  env_blocked="${DUMPS_BLOCKED_PATHS:-}"
+  base_blocked="$(config_value "$DUMPS_CONFIG" DUMPS_BLOCKED_PATHS)"
+  own_blocked="$(config_value "$file" DUMPS_BLOCKED_PATHS)"
+  blocked="$env_blocked:$base_blocked:$own_blocked"
+  unset DUMPS_HOST DUMPS_ROOT DUMPS_URL DUMPS_LIST_URL DUMPS_SITE DUMPS_GA_ID DUMPS_SERVICE DUMPS_TARGET \
+    DUMPS_AUTH DUMPS_LISTEN DUMPS_ADMIN_LISTEN DUMPS_ADMIN_ORIGIN DUMPS_ACCESS_TEAM DUMPS_ACCESS_AUD DUMPS_TAILSCALE_ALLOW
+  DUMPS_CONFIG="$file"
+  unset DUMPS_BLOCKED_PATHS
+  [[ "$blocked" == "::" ]] || export DUMPS_BLOCKED_PATHS="$blocked"
+}
+
+split_dest_flag "$@"
+if [[ -n "$DEST" ]]; then
+  use_destination
+fi
 load_config
 
 HOST="${DUMPS_HOST:-local}"
@@ -76,7 +165,14 @@ Uso:
   dumps install-dumpsd               compila o dumpsd, instala no servidor e atualiza o serviço
   dumps serve-local                  serve home e dumps em $LISTEN e o admin em $ADMIN_LISTEN (só com DUMPS_HOST=local)
   dumps config                       mostra a configuração efetiva
+  dumps dest list                    lista os destinos registrados: nome, url e host
+  dumps dest add <nome> --config <arquivo>           registra um destino a partir de um arquivo de config
+  dumps dest add <nome> --url <url> --host <ssh|local> [--root <dir>]  (local exige --root)
+  dumps dest rm <nome>               esquece o destino, sem apagar nada no servidor
   dumps install-agent [claude|codex|all]  instala a skill e o comando /dump-this (symlink)
+
+--to <nome> faz qualquer comando usar o destino registrado, ignorando DUMPS_HOST, DUMPS_URL e afins
+do ambiente. DUMPS_BLOCKED_PATHS do ambiente e da config padrão continuam valendo.
 
 archive tira o dump da home pública sem tirar do ar; unarchive devolve.
 --hidden publica já arquivado: o link funciona, mas o dump não entra na home.
@@ -185,7 +281,7 @@ dumpsd_render_cmd() {
 }
 
 require_url() {
-  [[ "$BASE_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || die 1 "DUMPS_URL ausente ou fora do formato http(s)://host[:porta]: '$BASE_URL'"
+  valid_url "$BASE_URL" || die 1 "DUMPS_URL ausente ou fora do formato http(s)://host[:porta]: '$BASE_URL'"
 }
 
 preflight_ssh() {
@@ -198,17 +294,17 @@ preflight() {
   local got want rc=0
   got="$(remote "bin/dumpsd version" 2>/dev/null)" || rc=$?
   [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
-  [[ $rc -eq 0 ]] || die 4 "dumpsd ausente no servidor; rode: dumps install-dumpsd"
+  [[ $rc -eq 0 ]] || die 4 "dumpsd ausente no servidor; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
   want="$(dumpsd_version)"
   if [[ -n "$want" && "$got" != "$want" ]]; then
-    echo "aviso: dumpsd no servidor é $got, o repo tem $want; rode: dumps install-dumpsd" >&2
+    echo "aviso: dumpsd no servidor é $got, o repo tem $want; rode: dumps install-dumpsd${DEST:+ --to $DEST}" >&2
   fi
 }
 
 require_dumpsd_capability() {
   local caps
   caps="$(remote "bin/dumpsd capabilities" 2>/dev/null || true)"
-  [[ " $caps " == *" $1 "* ]] || die 4 "o dumpsd do servidor é antigo e não tem '$1'; rode: dumps install-dumpsd"
+  [[ " $caps " == *" $1 "* ]] || die 4 "o dumpsd do servidor é antigo e não tem '$1'; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
 }
 
 build_target() {
@@ -287,7 +383,7 @@ serve_args() {
           args="$args --allow $a"
         done
       fi ;;
-    none) die 1 "DUMPS_AUTH=none não vale para serviço: sem login, qualquer pedido que chegue pelo proxy ou túnel apagaria dumps. Use dumps serve-local" ;;
+    none) die 1 "DUMPS_AUTH=none não vale para serviço: sem login, qualquer pedido que chegue pelo proxy ou túnel apagaria dumps. Use dumps serve-local${DEST:+ --to $DEST}" ;;
     *) die 1 "DUMPS_AUTH precisa ser access ou tailscale" ;;
   esac
   echo "$args"
@@ -341,7 +437,7 @@ serve_local() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps serve-local"
   [[ "$HOST" == "local" ]] || die 1 "serve-local só vale com DUMPS_HOST=local"
   require_url
-  [[ -x "$ROOT/bin/dumpsd" ]] || die 4 "dumpsd ausente em $ROOT; rode: dumps install-dumpsd"
+  [[ -x "$ROOT/bin/dumpsd" ]] || die 4 "dumpsd ausente em $ROOT; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
   remote "$(dumpsd_render_cmd)" >/dev/null || die 4 "falha ao montar home e listagem"
   local admin_origin="${ADMIN_ORIGIN:-http://localhost:${ADMIN_LISTEN##*:}}"
   echo "dumps local em $BASE_URL/ e admin em $admin_origin/_dumps/ (origens separadas). Ctrl-C para sair."
@@ -378,9 +474,80 @@ install_agent() {
   command -v dumps >/dev/null || echo "aviso: 'dumps' não está no PATH; o agente chama 'dumps'. Ex.: ln -s $REPO_ROOT/cli/dumps ~/.local/bin/dumps"
 }
 
+manage_destinations() {
+  local action="${1:-list}"
+  [[ $# -eq 0 ]] || shift
+  [[ -z "$DEST" ]] || die 1 "dumps dest não aceita --to"
+  case "$action" in
+    list)
+      [[ $# -eq 0 ]] || die 1 "uso: dumps dest list"
+      local file name host url problem
+      for file in "$DEST_DIR"/*.conf; do
+        [[ -e "$file" || -L "$file" ]] || continue
+        name="$(basename "$file" .conf)"
+        valid_dest "$name" || continue
+        url="$(config_value "$file" DUMPS_URL)"
+        host="$(config_value "$file" DUMPS_HOST)"
+        problem="$(destination_problem "$file")"
+        if [[ -z "$problem" ]]; then
+          printf '%s\t%s\t%s\n' "$name" "${url%/}" "$host"
+        else
+          echo "aviso: destino $name ignorado: $problem" >&2
+        fi
+      done ;;
+    add) add_destination "$@" ;;
+    rm)
+      [[ $# -eq 1 ]] && valid_dest "$1" || die 1 "uso: dumps dest rm <nome>"
+      [[ -e "$DEST_DIR/$1.conf" || -L "$DEST_DIR/$1.conf" ]] || die 1 "destino desconhecido: $1"
+      rm -f "$DEST_DIR/$1.conf"
+      echo "destino removido: $1" ;;
+    *) die 1 "uso: dumps dest list|add|rm" ;;
+  esac
+}
+
+add_destination() {
+  local usage_add="uso: dumps dest add <nome> --config <arquivo> | --url <url> --host <ssh|local> [--root <dir>]"
+  [[ $# -ge 1 ]] || die 1 "$usage_add"
+  local name="$1" config="" url="" host="" root="" file value
+  shift
+  valid_dest "$name" || die 1 "nome inválido: use minúsculas, números, ponto e hífen (artifact, auto, chatgpt, claude, dumps, file, native e sites são reservados)"
+  while [[ $# -gt 0 ]]; do
+    [[ $# -ge 2 && -n "$2" && "$2" != *$'\n'* ]] || die 1 "$usage_add"
+    case "$1" in
+      --config) config="$2" ;;
+      --url) url="$2" ;;
+      --host) host="$2" ;;
+      --root) root="$2" ;;
+      *) die 1 "$usage_add" ;;
+    esac
+    shift 2
+  done
+  file="$DEST_DIR/$name.conf"
+  [[ ! -e "$file" && ! -L "$file" ]] || die 1 "destino já existe: $name (remova antes com: dumps dest rm $name)"
+  if [[ -n "$config" ]]; then
+    [[ -z "$url$host$root" ]] || die 1 "$usage_add"
+    [[ -f "$config" ]] || die 1 "arquivo não encontrado: $config"
+    config="$(realpath "$config")"
+    value="$(destination_problem "$config")"
+    [[ -z "$value" ]] || die 1 "$config $value"
+    mkdir -p "$DEST_DIR"
+    ln -s "$config" "$file"
+  else
+    valid_url "${url%/}" && [[ -n "$host" && "$host" != *[[:space:]\"\']* ]] || die 1 "$usage_add"
+    [[ "$host" != local || "$root" == /* || "$root" == \~/* ]] || die 1 "--host local exige --root absoluto"
+    mkdir -p "$DEST_DIR"
+    {
+      echo "DUMPS_HOST=$host"
+      echo "DUMPS_URL=${url%/}"
+      [[ -z "$root" ]] || echo "DUMPS_ROOT=$root"
+    } >"$file"
+  fi
+  echo "destino registrado: $name"
+}
+
 show_config() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps config"
-  printf '%-22s %s\n' config "$DUMPS_CONFIG" host "$HOST" root "$ROOT" url "$BASE_URL" list_url "$LIST_URL" \
+  printf '%-22s %s\n' destination "${DEST:-padrão}" config "$DUMPS_CONFIG" host "$HOST" root "$ROOT" url "$BASE_URL" list_url "$LIST_URL" \
     service "$SERVICE" target "$(build_target 2>/dev/null || echo "$TARGET")" auth "$AUTH" listen "$LISTEN" admin_listen "$ADMIN_LISTEN" \
     admin_origin "${ADMIN_ORIGIN:-}" site "${DUMPS_SITE:-}" blocked_paths "${DUMPS_BLOCKED_PATHS:-}" \
     authors "$DEFAULT_AUTHORS" machine "$(machine_name)" ga "${GA_ID:-desligado}"
@@ -638,7 +805,7 @@ publish() {
   local rc=0 ga=""
   ! ga_enabled || ga=" --ga"
   remote "bin/dumpsd activate --base-url '$BASE_URL'$ga '$id'" || rc=$?
-  [[ $rc -ne 255 ]] || die 4 "conexão caiu durante a ativação; estado incerto, confira com: dumps list"
+  [[ $rc -ne 255 ]] || die 4 "conexão caiu durante a ativação; estado incerto, confira com: dumps list${DEST:+ --to $DEST}"
   [[ $rc -eq 0 ]] || die 4 "falha ao ativar o dump; versão anterior restaurada"
 
   echo "$BASE_URL/$id/"
@@ -660,10 +827,10 @@ dumpsd_apply() {
   remote "bin/dumpsd apply --base-url '$BASE_URL' $action '$id'" <<<"$stdin" || rc=$?
   case "$rc" in
     0) echo "$done_msg: $id" ;;
-    5) echo "$done_msg: $id (home e listagem não foram regeneradas; rode: dumps regen)" ;;
+    5) echo "$done_msg: $id (home e listagem não foram regeneradas; rode: dumps regen${DEST:+ --to $DEST})" ;;
     6) die 1 "dump não existe: $id" ;;
     1) die 1 "o servidor recusou: $action $id" ;;
-    255) die 3 "conexão com o servidor caiu ($HOST); confira com: dumps list" ;;
+    255) die 3 "conexão com o servidor caiu ($HOST); confira com: dumps list${DEST:+ --to $DEST}" ;;
     *) die 4 "falha ao aplicar $action em $id; o manifest anterior foi mantido" ;;
   esac
 }
@@ -722,10 +889,15 @@ main() {
     install-dumpsd) install_dumpsd "$@" ;;
     serve-local) serve_local "$@" ;;
     config) show_config "$@" ;;
+    dest) manage_destinations "$@" ;;
     install-agent) install_agent "$@" ;;
     -h|--help|help) usage ;;
     *) usage; exit 1 ;;
   esac
 }
 
-main "$@"
+if [[ ${#ARGS[@]} -gt 0 ]]; then
+  main "${ARGS[@]}"
+else
+  main
+fi

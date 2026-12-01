@@ -3,10 +3,73 @@
 `dump-this` creates portable HTML. It can deliver that HTML to a publisher the current harness
 actually exposes; it does not assume every harness can log in to every service.
 
+## Ask where to publish
+
+After the page is built and before anything leaves the machine, ask the user where it should go.
+Skip the question only when:
+
+- the request names exactly one available and allowed destination: a registered name (`--to team`,
+  "publish it to team"), "publish as a Claude Artifact", "publish on Sites" or "just the file". A
+  name that is unknown, only similar, or that matches several options ("publish it to dumps" with
+  two destinations) does not count: ask. "Make an artifact" only asks for the page;
+- the profile sets `DUMP_THIS_PUBLISHER=file`;
+- the user already chose a destination for this same page in this conversation;
+- the run cannot ask (headless, scheduled or any non-interactive run). Then follow
+  [Select the route](#select-the-route) without asking.
+
+Offer only what works here and now:
+
+1. **Registered dumps destinations.** Run `dumps dest list`: one line per destination with name,
+   URL and SSH host. Offer one option per line, labeled with the name and showing the URL. If the
+   list is empty and the default `dumps config` points to a verified destination, offer that one,
+   labeled with its URL. With no CLI, offer no dumps destination. With a CLI that does not know
+   `dest`, the default is the only dumps option.
+2. **Claude Artifact**, only when this harness is Claude and exposes an artifact tool.
+3. **ChatGPT Sites**, only when this harness is ChatGPT or Codex and exposes the Sites tool.
+4. **HTML file only**, without publishing.
+
+Apply these limits before showing the options:
+
+- `DUMP_THIS_PUBLISHER=native` means no dumps destination is offered. Offer the native publisher
+  and the file. A dumps destination is used under this profile only if the user names it.
+- In enterprise mode, offer only destinations that pass [`enterprise.md`](enterprise.md).
+- Never invent a destination, and never offer a publisher this harness does not expose. The only
+  native options are a Claude Artifact in Claude and ChatGPT Sites in ChatGPT or Codex. Any other
+  connector or deploy tool is used only when the user names it.
+
+Use the harness's own question control when it has one. If it cannot show every option, or there
+is none, print a numbered list in the chat and wait for the answer. List first, and say so, the option that matches the
+profile: for `native`, the native publisher; for `dumps`, the destination whose URL equals the one
+in `dumps config`. If nothing matches, keep the order above and recommend nothing. Do not publish until the user answers; silence or an unclear answer is
+not a choice.
+
+When the user picks a registered destination, pass `--to <name>` to every `dumps` command for that
+page, starting with `dumps config --to <name>` to confirm the URL. `--to` ignores `DUMPS_HOST`,
+`DUMPS_URL` and related environment variables, so another profile cannot redirect the publish. If
+a command fails for that destination, report it. Never retry on another one.
+
+### Register destinations
+
+Whoever installs dumps chooses the options. Each destination is a name for a CLI config:
+
+```bash
+dumps dest add team --config /path/to/team.conf
+dumps dest add home --url https://dumps.example.com --host local --root /path/to/dumps
+dumps dest list
+dumps dest rm home
+```
+
+Registering is the user's setup step. Do not add, change or remove destinations on your own.
+
 ## Select the route
 
+When there is no question to ask, or to decide which option to list first, resolve the route
+like this.
+
 Use an explicitly requested publisher when it is available and allowed by the content's access
-policy. Otherwise read `DUMP_THIS_PUBLISHER` from the active harness profile:
+policy. If the request names a publisher or destination that is unknown, unavailable or not allowed
+and there is no question to ask, do not publish: keep the HTML and say so. Read
+`DUMP_THIS_PUBLISHER` from the active harness profile only when the request names none:
 
 | Value | Route |
 |---|---|

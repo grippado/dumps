@@ -70,6 +70,7 @@ dumps install-dumpsd
 dumps serve-local
 dumps config
 dumps install-agent [claude|codex|all]
+dumps dest list | add <nome> ... | rm <nome>
 ```
 
 | Comando | O que faz |
@@ -83,6 +84,7 @@ dumps install-agent [claude|codex|all]
 | `install-dumpsd` | Roda os testes de Go, compila o `dumpsd` para o alvo, instala em `$DUMPS_ROOT/bin/dumpsd` (o anterior fica se o novo não rodar), envia o `DUMPS_SITE` se houver e instala ou atualiza o serviço |
 | `serve-local` | Serve os dumps em `DUMPS_LISTEN` e o admin em `DUMPS_ADMIN_LISTEN`. Só com `DUMPS_HOST=local`. Veja [local.md](local.md) |
 | `config` | Mostra a configuração efetiva: arquivo de config, host, raiz, URLs, serviço, alvo, auth, listeners, origem do admin, site, caminhos bloqueados, autores, máquina e GA |
+| `dest` | Registra destinos de publicação com nome. Veja [Destinos](#destinos) |
 | `install-agent` | Cria os symlinks da skill `dump-this` e do comando `/dump-this` para Claude Code, Codex ou os dois (padrão `all`). Veja [agent.md](agent.md) |
 
 Notas sobre o `publish`:
@@ -93,6 +95,33 @@ Notas sobre o `publish`:
 - Ids casam com `^[a-z0-9][a-z0-9-]{0,62}$`.
 
 Os códigos de saída estão em [architecture.md](architecture.md#códigos-de-saída-do-cli).
+
+## Destinos
+
+Um destino é um nome para uma config do CLI, para uma máquina publicar em mais de um servidor
+dumps. A skill `dump-this` oferece todos os destinos registrados quando pergunta onde publicar.
+
+```bash
+dumps dest add time --config /caminho/para/time.conf
+dumps dest add casa --url https://dumps.example.com --host local --root /caminho/para/dumps
+dumps dest list
+dumps publish pagina.html --to time --title "Relatório semanal"
+dumps dest rm casa
+```
+
+`dest add --config` aponta para um arquivo de config existente, que precisa definir `DUMPS_HOST` e
+`DUMPS_URL`. `dest add --url` grava um novo e exige `--host` (um host ssh ou `local`). Um destino `local`, nas
+duas formas, também precisa de raiz absoluta, para dois nomes nunca dividirem um armazenamento por
+acidente. A URL não tem caminho.
+As entradas ficam em `$XDG_CONFIG_HOME/dumps/destinations/<nome>.conf` (padrão `~/.config`). Os
+nomes usam minúsculas, números, ponto e hífen; `artifact`, `auto`, `chatgpt`, `claude`, `dumps`, `file`, `native` e `sites` são reservados.
+`dest list` mostra nome, URL e host, separados por tab. `dest rm` só esquece o nome.
+
+`--to <nome>` vale para qualquer comando, menos `dest`, antes ou depois dele. O arquivo do destino manda: são
+ignorados do ambiente `DUMPS_HOST`, `DUMPS_ROOT`, `DUMPS_URL`, `DUMPS_LIST_URL`, `DUMPS_SITE`,
+`DUMPS_GA_ID` e as chaves de serviço, escuta, admin e auth. `DUMPS_AUTHORS` e `DUMPS_MACHINE` do
+ambiente continuam valendo, e os autores vêm da config padrão quando o destino não define nenhum. `DUMPS_BLOCKED_PATHS` é a união do ambiente, da config padrão e do
+destino. Nome desconhecido é erro; o CLI nunca cai em outro servidor.
 
 ## site.json
 
