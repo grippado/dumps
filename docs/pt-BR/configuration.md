@@ -81,7 +81,8 @@ dumps dest list | add <nome> ... | rm <nome>
 | `edit` | Troca o título na home e na listagem. A barra dentro do HTML só muda no próximo publish |
 | `rm` | Apaga o conteúdo, o manifest e a miniatura |
 | `regen` | Refaz a home e a listagem a partir dos manifests |
-| `install-dumpsd` | Roda os testes de Go, compila o `dumpsd` para o alvo, instala em `$DUMPS_ROOT/bin/dumpsd` (o anterior fica se o novo não rodar), envia o `DUMPS_SITE` se houver e instala ou atualiza o serviço |
+| `install-dumpsd` | Roda os testes de Go, compila o `dumpsd` para o alvo, instala em `$DUMPS_ROOT/bin/dumpsd` (o anterior fica se o novo não rodar), guarda uma cópia do binário substituído como `$DUMPS_ROOT/bin/dumpsd.<versão>` (só a última), envia o `DUMPS_SITE` se houver e instala ou atualiza o serviço |
+| `rollback-dumpsd` | Volta à cópia guardada pelo `install-dumpsd` e reinicia o serviço. O binário substituído é guardado do mesmo jeito, então rodar de novo avança. Termina com saída 4 se ainda não há cópia. Rode `dumpsd version` em `$DUMPS_ROOT/bin` para conferir a versão |
 | `serve-local` | Serve os dumps em `DUMPS_LISTEN` e o admin em `DUMPS_ADMIN_LISTEN`. Só com `DUMPS_HOST=local`. Veja [local.md](local.md) |
 | `config` | Mostra a configuração efetiva: arquivo de config, host, raiz, URLs, serviço, alvo, auth, listeners, origem do admin, site, caminhos bloqueados, autores, máquina e GA |
 | `dest` | Registra destinos de publicação com nome. Veja [Destinos](#destinos) |

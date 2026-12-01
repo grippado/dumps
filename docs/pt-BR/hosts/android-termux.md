@@ -74,7 +74,7 @@ Com `DUMPS_SERVICE=termux-runit`, o comando cria `$PREFIX/var/service/dumpsd/` c
 sv-enable dumpsd
 ```
 
-Quando o serviço já está habilitado, o `install-dumpsd` o reinicia por você.
+Quando o serviço já está habilitado, o `install-dumpsd` o reinicia por você. Ele também guarda o binário substituído como `bin/dumpsd.<versão>`, e o `cli/dumps rollback-dumpsd` volta a ele e reinicia o serviço.
 
 ## 5. Caddy e o túnel como serviços
 

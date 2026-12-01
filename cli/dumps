@@ -163,6 +163,7 @@ Uso:
   dumps rm <id>
   dumps regen                        regenera home e listagem a partir dos manifests
   dumps install-dumpsd               compila o dumpsd, instala no servidor e atualiza o serviço
+  dumps rollback-dumpsd              volta ao dumpsd guardado pelo install-dumpsd e reinicia o serviço
   dumps serve-local                  serve home e dumps em $LISTEN e o admin em $ADMIN_LISTEN (só com DUMPS_HOST=local)
   dumps config                       mostra a configuração efetiva
   dumps dest list                    lista os destinos registrados: nome, url e host
@@ -328,11 +329,58 @@ install_dumpsd() {
   remote "mkdir -p bin dumps dumps-meta dumps-staging" || { rm -rf "$out"; die 4 "falha ao preparar $ROOT no servidor"; }
   push "$out/dumpsd" "bin/.dumpsd.tmp" || { rm -rf "$out"; die 4 "falha ao enviar o dumpsd"; }
   rm -rf "$out"
-  remote "chmod 755 bin/.dumpsd.tmp && bin/.dumpsd.tmp version >/dev/null && mv bin/.dumpsd.tmp bin/dumpsd && bin/dumpsd version" || {
+  remote "
+    chmod 755 bin/.dumpsd.tmp && new=\$(bin/.dumpsd.tmp version) || exit 4
+    cur=
+    if [ -x bin/dumpsd ]; then
+      cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
+      [ -n \"\$cur\" ] || echo 'aviso: o dumpsd instalado não respondeu a version; sem cópia dele' >&2
+    fi
+    if [ -n \"\$cur\" ] && [ \"\$cur\" != \"\$new\" ]; then
+      if cp -p bin/dumpsd bin/.dumpsd.keep.tmp && mv bin/.dumpsd.keep.tmp bin/dumpsd.\$cur; then
+        for f in bin/dumpsd.*; do
+          [ -f \"\$f\" ] || continue
+          [ \"\$f\" = bin/dumpsd.\$cur ] || rm -f \"\$f\"
+        done
+        echo \"anterior guardado em bin/dumpsd.\$cur\"
+      else
+        rm -f bin/.dumpsd.keep.tmp
+        echo 'aviso: não consegui guardar o dumpsd anterior; seguindo sem cópia' >&2
+      fi
+    fi
+    mv bin/.dumpsd.tmp bin/dumpsd && bin/dumpsd version" || {
     remote "rm -f bin/.dumpsd.tmp" >/dev/null 2>&1 || true
     die 4 "o dumpsd novo não rodou no servidor; o anterior continua instalado"
   }
   push_site
+  install_service
+}
+
+rollback_dumpsd() {
+  [[ $# -eq 0 ]] || die 1 "uso: dumps rollback-dumpsd"
+  preflight_ssh
+  local rc=0
+  remote "
+    prev=\$(ls -t bin/dumpsd.* 2>/dev/null | head -1)
+    [ -n \"\$prev\" ] || exit 3
+    ver=\${prev#bin/dumpsd.}
+    cp -p \"\$prev\" bin/.dumpsd.tmp && chmod 755 bin/.dumpsd.tmp && bin/.dumpsd.tmp version >/dev/null || { rm -f bin/.dumpsd.tmp; exit 4; }
+    cur=
+    [ ! -x bin/dumpsd ] || cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
+    if [ -n \"\$cur\" ] && [ \"\$cur\" != \"\$ver\" ]; then
+      if cp -p bin/dumpsd bin/.dumpsd.keep.tmp && mv bin/.dumpsd.keep.tmp bin/dumpsd.\$cur; then
+        echo \"atual guardado em bin/dumpsd.\$cur\"
+      else
+        rm -f bin/.dumpsd.keep.tmp
+        echo 'aviso: não consegui guardar o dumpsd atual; seguindo sem cópia' >&2
+      fi
+    fi
+    mv bin/.dumpsd.tmp bin/dumpsd || { rm -f bin/.dumpsd.tmp; exit 4; }
+    [ \"\$prev\" = bin/dumpsd.\$cur ] || rm -f \"\$prev\"
+    bin/dumpsd version" || rc=$?
+  [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+  [[ $rc -ne 3 ]] || die 4 "não há dumpsd anterior guardado em $ROOT/bin; ele nasce no próximo install-dumpsd"
+  [[ $rc -eq 0 ]] || die 4 "falha ao voltar o dumpsd; o instalado continua no lugar"
   install_service
 }
 
@@ -887,6 +935,7 @@ main() {
     rm) remove_dump "$@" ;;
     regen) regen_dump_pages "$@" ;;
     install-dumpsd) install_dumpsd "$@" ;;
+    rollback-dumpsd) rollback_dumpsd "$@" ;;
     serve-local) serve_local "$@" ;;
     config) show_config "$@" ;;
     dest) manage_destinations "$@" ;;
