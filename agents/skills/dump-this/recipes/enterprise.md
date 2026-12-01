@@ -46,6 +46,9 @@ default, and Enterprise public publishing requires workspace permission. Do not 
 unless the user explicitly asks and the workspace permits it. If the harness cannot confirm the
 account or audience, keep the HTML local and ask.
 
+When the skill asks where to publish, offer a registered destination only if
+`dumps config --to <name>` passes the checks above. Leave every other destination out of the list.
+
 ## Respect the access boundary
 
 Published files are static and public by default. `--hidden` keeps a dump off the home page; it
@@ -69,10 +72,12 @@ SSH and keep the admin origin unexposed. See the project's [auth guide](https://
 
 ## Publish and report
 
-When the configured destination and audience are confirmed, publish for review:
+When the configured destination and audience are confirmed, and after the user answered where to
+publish (or already named the destination, as described in [`publishing.md`](publishing.md)),
+publish for review. Add `--to <name>` when a registered destination was chosen:
 
 ```bash
-dumps publish <page> --title "<title>" --hidden --source agent
+dumps publish <page> --title "<title>" --hidden --source agent [--to <name>]
 ```
 
 Check that the returned URL uses the approved organization origin. Say that the link requires
