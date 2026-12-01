@@ -55,7 +55,7 @@ publisher. The account and workspace control who can see a native artifact or Si
 - Private admin listing behind a login (Cloudflare Access or Tailscale): archive, unarchive, rename and delete.
 - Atomic publish with rollback: a failed publish leaves the previous version online.
 - Thumbnails rendered locally with headless Chrome or Chromium.
-- An agent skill, `dump-this`, that turns a request into a page and routes it to the publisher selected by the active profile.
+- An agent skill, `dump-this`, that turns a request into a page and asks where to publish it: your registered destinations (`dumps dest add`), the harness native publisher or just the file.
 - An enterprise delivery recipe for organization-managed CLI profiles and internal `dumps.<org-domain>` hosts protected by corporate SSO or VPN.
 - Local mode with no server, no tunnel and no login, with the dumps and the admin on separate origins.
 - One small Go binary on the server (`dumpsd`, no CGO), one bash CLI on your machine.

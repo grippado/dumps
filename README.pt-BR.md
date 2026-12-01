@@ -57,7 +57,7 @@ controlam quem pode ver um Artifact ou Site nativo.
 - Listagem privada de admin atrás de login (Cloudflare Access ou Tailscale): arquivar, desarquivar, renomear e apagar.
 - Publicação atômica com rollback: uma publicação que falha deixa a versão anterior no ar.
 - Miniaturas geradas localmente com Chrome ou Chromium headless.
-- Uma skill de agente, a `dump-this`, que transforma um pedido numa página e a encaminha ao publicador escolhido pelo perfil ativo.
+- Uma skill de agente, a `dump-this`, que transforma um pedido numa página e pergunta onde publicar: nos destinos que você registrou (`dumps dest add`), no publicador nativo do harness ou só no arquivo.
 - Uma receita de entrega Enterprise para perfis do CLI gerenciados pela organização e hosts internos `dumps.<domínio-da-org>` protegidos por SSO corporativo ou VPN.
 - Modo local sem servidor, sem túnel e sem login, com os dumps e o admin em origens separadas.
 - Um binário Go pequeno no servidor (`dumpsd`, sem CGO) e um CLI em bash na sua máquina.

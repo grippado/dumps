@@ -1,6 +1,6 @@
 ---
 name: dump-this
-description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness and routes the result to its configured publisher: a dumps server, Claude Artifacts, ChatGPT Sites, or another publisher exposed by the active harness. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
+description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness, asks where to publish and delivers the result to the chosen destination: a dumps server, Claude Artifacts, ChatGPT Sites, or another publisher the user names. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
 ---
 
 # dump-this
@@ -74,7 +74,10 @@ and type recipe. Read `recipes/publishing.md` before every delivery. In enterpri
 `recipes/enterprise.md` and follow its delivery and access rules. If the files are not available
 (for example when these instructions were pasted into a chat), apply the summary below.
 
-Summary when the recipe files are missing: one `index.html` with inline CSS and JS; light and
+Summary when the recipe files are missing: before delivering, ask where to publish (only what this
+harness can really do) and do not publish before the answer, unless the request names one available and allowed
+destination, the profile is `file`, the user already chose for this page or the run cannot ask;
+one `index.html` with inline CSS and JS; light and
 dark themes through `prefers-color-scheme`; readable at 360px wide with no horizontal scroll;
 answer or key number first; real data only, never invented; no secrets, credentials or session
 cookies; a real `<title>` and `<meta name="description">`; semantic headings and keyboard
@@ -97,10 +100,16 @@ Write the page from the content the user gave or from the conversation. Ask one 
 if a fact the page depends on is missing; otherwise make the page and state the assumptions in
 a small note at the bottom.
 
-## 6. Choose a publisher
+## 6. Ask where to publish
 
-Read `recipes/publishing.md`. Resolve the destination in this order: a publisher the user names,
-the account profile's `DUMP_THIS_PUBLISHER` setting, then `auto` capability detection. A profile
+Read `recipes/publishing.md` and follow **Ask where to publish**: unless the request already names
+exactly one available and allowed destination, the profile is `file`, the user already chose for
+this page or the run cannot ask, ask the user before delivering. The options are the destinations
+from `dumps dest list` (or the verified default of `dumps config` when that list is empty), a Claude Artifact (only in Claude), ChatGPT
+Sites (only in ChatGPT or Codex) and the HTML file. `DUMP_THIS_PUBLISHER=native` removes the dumps
+options. Do not publish before the answer. Without a question, if the user names a publisher that
+is unknown, unavailable or not allowed, do not publish. Otherwise resolve in this order: a publisher
+the user names, the account profile's `DUMP_THIS_PUBLISHER` setting, then `auto` capability detection. A profile
 setting of `native` must never fall back to the dumps CLI. Use the account and workspace already
 active in this harness; never switch accounts or ask for credentials in chat.
 
@@ -109,9 +118,12 @@ active in this harness; never switch accounts or ask for credentials in chat.
 In enterprise mode, follow `recipes/enterprise.md` before choosing a delivery option. Never send
 internal material to an unverified personal dumps host or to an unapproved artifact service.
 
-Choose the first option that applies:
+The destination the user chose in step 6 wins. Without a question, choose the first option that
+applies:
 
-1. **The selected publisher is `dumps`** and `dumps config` verifies the intended `DUMPS_URL`:
+1. **The selected publisher is `dumps`** and `dumps config` verifies the intended `DUMPS_URL`
+   (for a registered destination, `dumps config --to <name>`, then add `--to <name>` to every
+   command below and to the follow-ups):
    save the page to a temporary folder and publish it hidden, marked as made by an agent:
 
    ```bash
@@ -138,4 +150,5 @@ Choose the first option that applies:
 One short message: what was made (type, style level and title), which publisher and account audience
 were used, and where it is (URL, artifact or path). For dumps, include the follow-ups:
 `dumps unarchive <id>` or the Publicar button to show it on the home, `dumps edit <id> --title
-"..."` to rename, `dumps rm <id>` to delete.
+"..."` to rename, `dumps rm <id>` to delete. If a registered destination was used, every one of
+these commands must carry `--to <name>`.

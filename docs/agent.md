@@ -18,7 +18,14 @@ specialist's recipe:
 Every page also follows a shared base: light and dark themes, readable on a phone, accessible,
 answer first, and real data only (it never invents numbers, dates or quotes).
 
-**Publisher choice follows the active profile.** Set `DUMP_THIS_PUBLISHER` to `dumps`, `native`,
+**The skill asks where to publish.** Before delivering, it offers your registered dumps
+destinations ([`dumps dest add`](configuration.md#destinations)), a Claude Artifact when running in
+Claude, ChatGPT Sites when running in ChatGPT or Codex, and the HTML file alone (with no registered
+destination, it offers the verified default dumps config). It does not ask
+when your request already names the destination, when you already chose one for the same page, when
+the profile is `file` or when the run is not interactive. With the `native` profile it offers no dumps destination.
+
+**The profile sets the recommendation and the non-interactive route.** Set `DUMP_THIS_PUBLISHER` to `dumps`, `native`,
 `file` or `auto`:
 
 | Value | Delivery |
@@ -151,7 +158,8 @@ limits.
 
 ## Publishing with dumps
 
-When the active profile selects `DUMP_THIS_PUBLISHER=dumps` and the `dumps` command verifies the
+When you choose a dumps destination (or, without a question, the profile selects
+`DUMP_THIS_PUBLISHER=dumps`) and the `dumps` command verifies the
 intended server, the skill publishes for you:
 
 ```bash

@@ -70,6 +70,7 @@ dumps install-dumpsd
 dumps serve-local
 dumps config
 dumps install-agent [claude|codex|all]
+dumps dest list | add <name> ... | rm <name>
 ```
 
 | Command | What it does |
@@ -83,6 +84,7 @@ dumps install-agent [claude|codex|all]
 | `install-dumpsd` | Runs the Go tests, builds `dumpsd` for the target, installs it to `$DUMPS_ROOT/bin/dumpsd` (the previous one stays if the new one does not run), pushes `DUMPS_SITE` if set, and installs or updates the service |
 | `serve-local` | Serves the dumps on `DUMPS_LISTEN` and the admin on `DUMPS_ADMIN_LISTEN`. Only with `DUMPS_HOST=local`. See [local.md](local.md) |
 | `config` | Prints the effective configuration: config file, host, root, URLs, service, target, auth, listeners, admin origin, site, blocked paths, authors, machine and GA |
+| `dest` | Registers named publishing destinations. See [Destinations](#destinations) |
 | `install-agent` | Symlinks the `dump-this` skill and the `/dump-this` command for Claude Code, Codex or both (default `all`). See [agent.md](agent.md) |
 
 Notes on `publish`:
@@ -93,6 +95,34 @@ Notes on `publish`:
 - Ids match `^[a-z0-9][a-z0-9-]{0,62}$`.
 
 Exit codes are in [architecture.md](architecture.md#cli-exit-codes).
+
+## Destinations
+
+A destination is a name for a CLI config, so one machine can publish to more than one dumps server.
+The `dump-this` skill offers every registered destination when it asks where to publish.
+
+```bash
+dumps dest add team --config /path/to/team.conf
+dumps dest add home --url https://dumps.example.com --host local --root /path/to/dumps
+dumps dest list
+dumps publish page.html --to team --title "Weekly report"
+dumps dest rm home
+```
+
+`dest add --config` links an existing config file, which must set `DUMPS_HOST` and `DUMPS_URL`.
+`dest add --url` writes a new one and requires `--host` (an ssh host or `local`). A `local`
+destination, from either form, also needs an absolute root, so two names never share a store by
+accident. The URL has no path.
+Entries live in `$XDG_CONFIG_HOME/dumps/destinations/<name>.conf` (default `~/.config`). Names use
+lowercase letters, digits, dots and hyphens; `artifact`, `auto`, `chatgpt`, `claude`, `dumps`, `file`, `native` and `sites` are reserved.
+`dest list` prints name, URL and host, separated by tabs. `dest rm` only forgets the name.
+
+`--to <name>` works with any command except `dest`, before or after it. The destination file is authoritative:
+`DUMPS_HOST`, `DUMPS_ROOT`, `DUMPS_URL`, `DUMPS_LIST_URL`, `DUMPS_SITE`, `DUMPS_GA_ID`, the service,
+listen, admin and auth keys from the environment are ignored. `DUMPS_AUTHORS` and `DUMPS_MACHINE`
+from the environment still win, and authors fall back to the default config when the destination
+sets none. `DUMPS_BLOCKED_PATHS` is the union of the environment, the default
+config and the destination. An unknown name is an error; the CLI never falls back to another server.
 
 ## site.json
 
