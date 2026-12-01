@@ -114,3 +114,11 @@ The home and the listing are written by the first publish. To create them earlie
 ```bash
 cli/dumps regen
 ```
+
+After an update, check the instance (version, home, PWA manifest and bar):
+
+```bash
+cli/dumps verify
+```
+
+See [Verify an instance](../configuration.md#verify-an-instance).

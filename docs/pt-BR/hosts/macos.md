@@ -76,3 +76,11 @@ cli/dumps publish ./pagina.html
 ```
 
 As miniaturas são geradas na máquina que publica, não no Mac servidor.
+
+Depois de uma atualização, confira a instância (versão, home, manifesto do PWA e barra):
+
+```bash
+cli/dumps verify
+```
+
+Veja [Verificar uma instância](../configuration.md#verificar-uma-instância).

@@ -141,3 +141,11 @@ cli/dumps publish ./page.html
 ```
 
 Thumbnails are made on your laptop, so the phone only stores and serves files.
+
+After an update, check the instance (version, home, PWA manifest and bar):
+
+```bash
+cli/dumps verify
+```
+
+See [Verify an instance](../configuration.md#verify-an-instance).

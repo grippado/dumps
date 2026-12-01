@@ -114,3 +114,11 @@ A home e a listagem são gravadas pela primeira publicação. Para criá-las ant
 ```bash
 cli/dumps regen
 ```
+
+Depois de uma atualização, confira a instância (versão, home, manifesto do PWA e barra):
+
+```bash
+cli/dumps verify
+```
+
+Veja [Verificar uma instância](../configuration.md#verificar-uma-instância).

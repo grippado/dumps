@@ -69,6 +69,7 @@ dumps regen
 dumps install-dumpsd
 dumps serve-local
 dumps config
+dumps verify
 dumps install-agent [claude|codex|all]
 dumps dest list | add <nome> ... | rm <nome>
 ```
@@ -85,6 +86,7 @@ dumps dest list | add <nome> ... | rm <nome>
 | `rollback-dumpsd` | Volta à cópia guardada pelo `install-dumpsd` e reinicia o serviço (com `DUMPS_SERVICE=none` não há o que reiniciar). Só reinicia: não reescreve a unit nem o plist. O binário substituído é guardado do mesmo jeito, então rodar de novo avança. Termina com saída 4 se ainda não há cópia ou se há mais de uma `bin/dumpsd.*` (deixe só a que quer restaurar), e com saída 5 se o binário foi trocado mas o `version` final falhou. Imprime a versão ativa no fim. |
 | `serve-local` | Serve os dumps em `DUMPS_LISTEN` e o admin em `DUMPS_ADMIN_LISTEN`. Só com `DUMPS_HOST=local`. Veja [local.md](local.md) |
 | `config` | Mostra a configuração efetiva: arquivo de config, host, raiz, URLs, serviço, alvo, auth, listeners, origem do admin, site, caminhos bloqueados, autores, máquina e GA |
+| `verify` | Confere uma instância no ar e sai com código diferente de zero se alguma checagem falhar. Veja [Verificar uma instância](#verificar-uma-instância) |
 | `dest` | Registra destinos de publicação com nome. Veja [Destinos](#destinos) |
 | `install-agent` | Cria os symlinks da skill `dump-this` e do comando `/dump-this` para Claude Code, Codex ou os dois (padrão `all`). Veja [agent.md](agent.md) |
 
@@ -96,6 +98,26 @@ Notas sobre o `publish`:
 - Ids casam com `^[a-z0-9][a-z0-9-]{0,62}$`.
 
 Os códigos de saída estão em [architecture.md](architecture.md#códigos-de-saída-do-cli).
+
+### Verificar uma instância
+
+`dumps verify [--to <nome>]` serve de gate para um roteiro de promoção. Roda quatro checagens no destino e imprime uma linha por checagem, `ok` na saída padrão e `falhou` no erro padrão:
+
+| Checagem | Passa quando |
+|----------|--------------|
+| `versão` | `bin/dumpsd version` no servidor (por ssh, ou em `$DUMPS_ROOT` num host local) é igual à versão deste repositório, a mesma que o `install-dumpsd` grava |
+| `home` | `$DUMPS_URL/` responde 200 |
+| `manifesto` | `$DUMPS_URL/manifest.webmanifest` responde 200 com `application/manifest+json` e corpo JSON de objeto |
+| `barra` | `$DUMPS_URL/_/dumps-bar.js` tem o mesmo conteúdo da barra que este CLI monta a partir de `web/dumps-bar.js` (mais o snippet do GA4 se `DUMPS_GA_ID` estiver definido), comparado pelo mesmo hash de 10 caracteres que vira o `?v=` |
+
+Sai com 0 se todas passam e com 4 se alguma falha, depois de rodar todas.
+
+Limites:
+
+- As checagens HTTP rodam da máquina que executa o CLI, sem credenciais e sem seguir redirecionamentos. Um destino atrás de login (Access, Tailscale, SSO) responde redirecionamento ou 401/403 e reprova `home`, `manifesto` e `barra`.
+- A barra só é regravada num publish. Depois de um `install-dumpsd` com barra nova, `barra` reprova até o próximo `dumps publish`. Páginas de dumps publicados antes mantêm o `?v=` antigo: não são inspecionadas, então nunca reprovam a checagem.
+- `versão` lê o binário instalado, não o processo em execução: um serviço que não foi reiniciado ainda passa nela. Quem mostra o serviço no ar são as checagens HTTP.
+- `versão` reprova num repositório `-dirty`, porque o binário instalado foi compilado de outra árvore.
 
 ## Destinos
 
