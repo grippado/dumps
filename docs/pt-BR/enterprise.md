@@ -9,7 +9,7 @@ endpoint de publicação.
 Peça explicitamente ou diga que o material deve ficar dentro da empresa:
 
 ```text
-/dump-this enterprise relatório do incidente para o time de segurança, publicar no dumps interno
+Crie um relatório do incidente para o time de segurança e publique no host interno de dumps.
 ```
 
 ## Como a publicação funciona
@@ -97,4 +97,4 @@ Enterprise vem desativada por padrão e exige permissão do workspace. A skill u
 autenticada e não troca para uma conta pessoal. Se o publicador nativo estiver indisponível ou não
 der para confirmar a audiência, mantenha o HTML no workspace aprovado ou use um perfil aprovado do
 CLI dumps interno. Veja as regras em
-[`agents/skills/dump-this/recipes/publishing.md`](../../agents/skills/dump-this/recipes/publishing.md).
+[`agents/plugins/dump-this/skills/dump-this/recipes/publishing.md`](../../agents/plugins/dump-this/skills/dump-this/recipes/publishing.md).

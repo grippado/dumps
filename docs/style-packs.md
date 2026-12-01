@@ -2,7 +2,7 @@
 
 A style pack is a reusable presentation guide for `dump-this`. It carries the design tokens, voice, examples and composition rules that an agent applies to an artifact. A pack declares which content formats it supports and defines guidance for all four existing style dial levels.
 
-The format is versioned independently from the skill. The first public example is [`field-notes.json`](../agents/skills/dump-this/style-packs/field-notes.json), a landing-page pack that can be previewed at [Style packs](https://grippado.github.io/dumps/style-packs/).
+The format is versioned independently from the skill. The first public example is [`field-notes.json`](../agents/plugins/dump-this/skills/dump-this/style-packs/field-notes.json), a landing-page pack that can be previewed at [Style packs](https://grippado.github.io/dumps/style-packs/).
 
 ## Pack structure
 
@@ -27,11 +27,11 @@ The CLI validator complements that structural contract: it recursively checks th
 The reference CLI validator uses the Python standard library.
 
 ```bash
-python3 tools/validate-style-pack.py agents/skills/dump-this/style-packs
+python3 tools/validate-style-pack.py agents/plugins/dump-this/skills/dump-this/style-packs
 ```
 
-The JSON Schema is at [`agents/skills/dump-this/style-packs/schema.json`](../agents/skills/dump-this/style-packs/schema.json). The preview currently renders one declared format, `landing`, at each dial level. The pack authoring agent and private organization libraries are later product slices.
+The JSON Schema is at [`agents/plugins/dump-this/skills/dump-this/style-packs/schema.json`](../agents/plugins/dump-this/skills/dump-this/style-packs/schema.json). The preview currently renders one declared format, `landing`, at each dial level. The pack authoring agent and private organization libraries are later product slices.
 
 ## Contribute a public pack
 
-Put the JSON pack under `agents/skills/dump-this/style-packs/`, run the validator, and open a pull request. Include a clear license for the pack and for every bundled asset. The preview renderer only accepts safe color and font token values.
+Put the JSON pack under `agents/plugins/dump-this/skills/dump-this/style-packs/`, run the validator, and open a pull request. Include a clear license for the pack and for every bundled asset. The preview renderer only accepts safe color and font token values.

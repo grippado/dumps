@@ -14,9 +14,11 @@ Project page: https://grippado.github.io/dumps/
 editor for stories, a presentation coach for slides, a data visualization specialist for
 dashboards, and more). It works in your favorite harness, with or without a dumps server:
 
-- **Claude Code:** unpack [dump-this.zip](https://grippado.github.io/dumps/dump-this.zip) into
-  `~/.claude/skills` (no clone needed), then type `/dump-this <what you want>`. Codex: same zip
-  into `~/.codex/skills`. Commands in [docs/agent.md](docs/agent.md).
+- **Claude Code:** install from the marketplace with `claude plugin marketplace add grippado/dumps`
+  and `claude plugin install dump-this@dumps`. **Codex:** run `codex plugin marketplace add
+  grippado/dumps` and `codex plugin add dump-this@dumps`. Update with `claude plugin update
+  dump-this@dumps` or `codex plugin marketplace upgrade dumps`. The zip remains available for
+  claude.ai. See [docs/agent.md](docs/agent.md).
 - **claude.ai:** upload [dump-this.zip](https://grippado.github.io/dumps/dump-this.zip) in
   Settings, Capabilities, Skills, and get a native Artifact in the signed-in account.
 - **ChatGPT:** paste [dump-this-chatgpt.txt](https://grippado.github.io/dumps/dump-this-chatgpt.txt)

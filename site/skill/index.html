@@ -704,12 +704,12 @@ code{font-family:var(--mono);font-size:.88em;background:var(--paper2);padding:1p
       </div>
     </div>
     <ul class="lines">
-      <li><blockquote>/dump-this conservative report for the board about Q3 costs</blockquote><div class="meta"><span class="mono">report · level 1</span><button class="copy" type="button" data-copy="/dump-this conservative report for the board about Q3 costs">Copy</button></div></li>
-      <li><blockquote>/dump-this clean changelog of what shipped this week</blockquote><div class="meta"><span class="mono">changelog · level 2</span><button class="copy" type="button" data-copy="/dump-this clean changelog of what shipped this week">Copy</button></div></li>
-      <li><blockquote>/dump-this slides from notes.md about the launch</blockquote><div class="meta"><span class="mono">slides · level 3, default</span><button class="copy" type="button" data-copy="/dump-this slides from notes.md about the launch">Copy</button></div></li>
-      <li><blockquote>/dump-this compare these three vendors, like a Swiss poster</blockquote><div class="meta"><span class="mono">comparison · art direction</span><button class="copy" type="button" data-copy="/dump-this compare these three vendors, like a Swiss poster">Copy</button></div></li>
-      <li><blockquote>/dump-this go wild: a dashboard of our usage, as an instrument panel</blockquote><div class="meta"><span class="mono">dashboard · level 4</span><button class="copy" type="button" data-copy="/dump-this go wild: a dashboard of our usage, as an instrument panel">Copy</button></div></li>
-      <li><blockquote>/dump-this the story of this incident as a newspaper front page</blockquote><div class="meta"><span class="mono">story · art direction</span><button class="copy" type="button" data-copy="/dump-this the story of this incident as a newspaper front page">Copy</button></div></li>
+      <li><blockquote>Make a conservative report for the board about Q3 costs.</blockquote><div class="meta"><span class="mono">report · level 1</span><button class="copy" type="button" data-copy="Make a conservative report for the board about Q3 costs.">Copy</button></div></li>
+      <li><blockquote>Make a clean changelog of what shipped this week.</blockquote><div class="meta"><span class="mono">changelog · level 2</span><button class="copy" type="button" data-copy="Make a clean changelog of what shipped this week.">Copy</button></div></li>
+      <li><blockquote>Make slides from notes.md about the launch.</blockquote><div class="meta"><span class="mono">slides · level 3, default</span><button class="copy" type="button" data-copy="Make slides from notes.md about the launch.">Copy</button></div></li>
+      <li><blockquote>Compare these three vendors, like a Swiss poster.</blockquote><div class="meta"><span class="mono">comparison · art direction</span><button class="copy" type="button" data-copy="Compare these three vendors, like a Swiss poster.">Copy</button></div></li>
+      <li><blockquote>Go wild: make a dashboard of our usage, as an instrument panel.</blockquote><div class="meta"><span class="mono">dashboard · level 4</span><button class="copy" type="button" data-copy="Go wild: make a dashboard of our usage, as an instrument panel.">Copy</button></div></li>
+      <li><blockquote>Tell the story of this incident as a newspaper front page.</blockquote><div class="meta"><span class="mono">story · art direction</span><button class="copy" type="button" data-copy="Tell the story of this incident as a newspaper front page.">Copy</button></div></li>
     </ul>
   </div>
 </section>
@@ -726,15 +726,15 @@ code{font-family:var(--mono);font-size:.88em;background:var(--paper2);padding:1p
     <div class="office">
       <article class="stub">
         <header><h3>Claude Code</h3><span class="mono">2 commands</span></header>
-        <div class="cmd"><code>curl -fsSL https://grippado.github.io/dumps/dump-this.zip -o /tmp/dump-this.zip</code><button class="copy" type="button">Copy</button></div>
-        <div class="cmd"><code>unzip -oq /tmp/dump-this.zip -d ~/.claude/skills</code><button class="copy" type="button">Copy</button></div>
-        <p>Then type <code>/dump-this</code> in a new session.</p>
+        <div class="cmd"><code>claude plugin marketplace add grippado/dumps</code><button class="copy" type="button">Copy</button></div>
+        <div class="cmd"><code>claude plugin install dump-this@dumps</code><button class="copy" type="button">Copy</button></div>
+        <p>Then invoke <code>/dump-this:dump-this</code> or ask in plain words. Update with <code>claude plugin update dump-this@dumps</code>.</p>
       </article>
       <article class="stub">
         <header><h3>Codex</h3><span class="mono">2 commands</span></header>
-        <div class="cmd"><code>curl -fsSL https://grippado.github.io/dumps/dump-this.zip -o /tmp/dump-this.zip</code><button class="copy" type="button">Copy</button></div>
-        <div class="cmd"><code>unzip -oq /tmp/dump-this.zip -d ~/.codex/skills</code><button class="copy" type="button">Copy</button></div>
-        <p>Then ask for a dump in plain words.</p>
+        <div class="cmd"><code>codex plugin marketplace add grippado/dumps</code><button class="copy" type="button">Copy</button></div>
+        <div class="cmd"><code>codex plugin add dump-this@dumps</code><button class="copy" type="button">Copy</button></div>
+        <p>Then ask for a dump in plain words. Update with <code>codex plugin marketplace upgrade dumps</code>.</p>
       </article>
       <article class="stub">
         <header><h3>claude.ai</h3><span class="mono">upload</span></header>
@@ -905,13 +905,13 @@ code{font-family:var(--mono);font-size:.88em;background:var(--paper2);padding:1p
     'From your words, or the type you name. If nothing fits, the technical writer takes the part.':'Pelas suas palavras ou pelo tipo que você indicar. Se nada se encaixar, o redator técnico assume.',
     'Sets the dial and builds':'Ajusta o dial e cria','Reads the style rules, the base rules and the specialist\'s recipe, then writes one page from your request, your file or the conversation. Real data only; a missing fact gets one question, not an invention.':'Lê as regras de estilo, as regras base e a receita do especialista. Depois cria uma página a partir do seu pedido, arquivo ou conversa. Usa dados reais; se faltar um fato, pergunta em vez de inventar.',
     'Routes to your active publisher':'Usa o publicador da conta ativa','Set':'Defina','to choose a publisher:':'para escolher um publicador:','uses the configured host,':'usa o host configurado,','uses the signed-in publisher,':'usa o publicador autenticado,','keeps HTML local, and':'mantém o HTML local, e','prefers native and then a verified CLI. Personal machine profiles with CLI access use their configured dumps host; hosted work profiles use Claude Artifacts or ChatGPT Sites in the signed-in account when the harness exposes them. The skill never switches accounts or silently falls back.':'prioriza o publicador nativo e depois um CLI verificado. Perfis de máquina pessoais com acesso ao CLI usam o host dumps configurado; perfis hospedados de trabalho usam Claude Artifacts ou ChatGPT Sites na conta autenticada quando o harness os expuser. A skill não troca de conta nem usa um fallback silencioso.','Claude for Work Artifacts stay inside the organization. ChatGPT Sites follow the current workspace\'s sharing rules; Enterprise public publishing needs permission.':'Artifacts do Claude for Work ficam dentro da organização. Sites do ChatGPT seguem as regras de compartilhamento do workspace; publicação pública no Enterprise exige permissão.','Claude sharing':'Compartilhamento no Claude','ChatGPT Sites access':'Acesso ao ChatGPT Sites','If the harness does not expose the selected publisher, the skill returns HTML and says it was not published.':'Se o harness não expuser o publicador selecionado, a skill entrega o HTML e informa que ele não foi publicado.','Lines to steal':'Pedidos para copiar','Type, topic and, if you want, a level or an art direction. That is the whole script.':'Informe o tipo, o assunto e, se quiser, um nível ou uma direção visual. Só isso.',
-    '/dump-this conservative report for the board about Q3 costs':'/dump-this faça um relatório conservador para o conselho sobre os custos do 3º trimestre',
+    'Make a conservative report for the board about Q3 costs.':'Faça um relatório conservador para o conselho sobre os custos do 3º trimestre.',
     'report · level 1':'relatório · nível 1','Copy':'Copiar',
-    '/dump-this clean changelog of what shipped this week':'/dump-this changelog simples do que foi entregue nesta semana','changelog · level 2':'changelog · nível 2',
-    '/dump-this slides from notes.md about the launch':'/dump-this crie slides a partir de notes.md sobre o lançamento','slides · level 3, default':'slides · nível 3, padrão',
-    '/dump-this compare these three vendors, like a Swiss poster':'/dump-this compare estes três fornecedores como um cartaz suíço','comparison · art direction':'comparação · direção visual',
-    '/dump-this go wild: a dashboard of our usage, as an instrument panel':'/dump-this pode chutar o balde: um painel de uso como painel de instrumentos','dashboard · level 4':'painel · nível 4',
-    '/dump-this the story of this incident as a newspaper front page':'/dump-this conte a história deste incidente como a primeira página de um jornal','story · art direction':'história · direção visual',
+    'Make a clean changelog of what shipped this week.':'Faça um changelog simples do que foi entregue nesta semana.','changelog · level 2':'changelog · nível 2',
+    'Make slides from notes.md about the launch.':'Crie slides a partir de notes.md sobre o lançamento.','slides · level 3, default':'slides · nível 3, padrão',
+    'Compare these three vendors, like a Swiss poster.':'Compare estes três fornecedores como um cartaz suíço.','comparison · art direction':'comparação · direção visual',
+    'Go wild: make a dashboard of our usage, as an instrument panel.':'Pode chutar o balde: faça um painel de uso como painel de instrumentos.','dashboard · level 4':'painel · nível 4',
+    'Tell the story of this incident as a newspaper front page.':'Conte a história deste incidente como a primeira página de um jornal.','story · art direction':'história · direção visual',
     'Box office: pick your harness':'Instalação: escolha seu agente','Free and MIT licensed. Publishing uses your signed-in account and its access rules.':'Grátis e com licença MIT. A publicação usa sua conta autenticada e as regras de acesso dela.',
     '2 commands':'2 comandos','Then type':'Depois digite','in a new session.':'em uma nova sessão.','Then ask for a dump in plain words.':'Depois, peça uma página com suas próprias palavras.',
     'upload':'enviar arquivo','paste':'colar','Download the zip':'Baixe o arquivo zip','and upload it in Settings, Capabilities, Skills.':'e envie em Configurações, Recursos, Skills.','Paste':'Cole','the instructions':'as instruções','into a custom GPT or a Project.':'em um GPT personalizado ou Projeto.',
@@ -942,12 +942,12 @@ code{font-family:var(--mono);font-size:.88em;background:var(--paper2);padding:1p
     'Screenshot of the story example page':'Captura de tela do exemplo de história'
   };
   var PROMPTS_PT = {
-    '/dump-this conservative report for the board about Q3 costs':'/dump-this faça um relatório conservador para o conselho sobre os custos do 3º trimestre',
-    '/dump-this clean changelog of what shipped this week':'/dump-this changelog simples do que foi entregue nesta semana',
-    '/dump-this slides from notes.md about the launch':'/dump-this crie slides a partir de notes.md sobre o lançamento',
-    '/dump-this compare these three vendors, like a Swiss poster':'/dump-this compare estes três fornecedores como um cartaz suíço',
-    '/dump-this go wild: a dashboard of our usage, as an instrument panel':'/dump-this pode chutar o balde: um painel de uso como painel de instrumentos',
-    '/dump-this the story of this incident as a newspaper front page':'/dump-this conte a história deste incidente como a primeira página de um jornal'
+    'Make a conservative report for the board about Q3 costs.':'Faça um relatório conservador para o conselho sobre os custos do 3º trimestre.',
+    'Make a clean changelog of what shipped this week.':'Faça um changelog simples do que foi entregue nesta semana.',
+    'Make slides from notes.md about the launch.':'Crie slides a partir de notes.md sobre o lançamento.',
+    'Compare these three vendors, like a Swiss poster.':'Compare estes três fornecedores como um cartaz suíço.',
+    'Go wild: make a dashboard of our usage, as an instrument panel.':'Pode chutar o balde: faça um painel de uso como painel de instrumentos.',
+    'Tell the story of this incident as a newspaper front page.':'Conte a história deste incidente como a primeira página de um jornal.'
   };
   var ANG = {1:-120, 2:-40, 3:40, 4:120};
   var cur = 3;

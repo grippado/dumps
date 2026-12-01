@@ -48,14 +48,14 @@ section{padding:clamp(58px,8vw,94px) 0;border-top:1px solid var(--line)}h2{max-w
         <div>
           <span class="eyebrow"><i aria-hidden="true"></i>Enterprise · self-hosted · organization controlled</span>
           <h1>Give company artifacts a home <em>inside your network.</em></h1>
-          <p class="lead">For an internal dumps host, pair <code>/dump-this</code> with a managed CLI and your organization’s access layer. The skill can also use Claude Artifacts or ChatGPT Sites in the signed-in work account when that publisher’s audience matches company policy.</p>
-          <div class="actions"><a class="btn primary" href="https://github.com/grippado/dumps/blob/main/docs/enterprise.md">Read the setup guide</a><a class="btn" href="../dump-this.zip" download>Get the skill</a></div>
+          <p class="lead">For an internal dumps host, ask the <code>dump-this</code> skill to publish through a managed CLI and your organization’s access layer. The skill can also use Claude Artifacts or ChatGPT Sites in the signed-in work account when that publisher’s audience matches company policy.</p>
+          <div class="actions"><a class="btn primary" href="https://github.com/grippado/dumps/blob/main/docs/enterprise.md">Read the setup guide</a><a class="btn" href="../skill/">Install the skill</a></div>
           <p class="tiny-note">A self-hosted deployment recipe for teams that already operate their own service and access policies.</p>
         </div>
         <div class="route" role="img" aria-label="Example route: employee asks dump-this, an organization-managed workstation publishes over SSH and rsync, and coworkers read from the internal dumps host behind SSO or VPN.">
           <div class="route-head"><span>Example internal route</span><strong>Private by policy</strong></div>
           <div class="route-nodes">
-            <div class="node"><span class="symbol">AI</span><span><strong>Employee + /dump-this</strong><small>Choose a specialist and create an HTML artifact</small></span><span class="badge">skill recipe</span></div>
+            <div class="node"><span class="symbol">AI</span><span><strong>Employee + dump-this</strong><small>Choose a specialist and create an HTML artifact</small></span><span class="badge">skill recipe</span></div>
             <div class="connector"></div>
             <div class="node"><span class="symbol">CLI</span><span><strong>Managed workstation</strong><small>Approved DUMPS_CONFIG · SSH + rsync</small></span><span class="badge">publisher access</span></div>
             <div class="connector"></div>
@@ -74,7 +74,7 @@ section{padding:clamp(58px,8vw,94px) 0;border-top:1px solid var(--line)}h2{max-w
         <article class="step"><div class="step-top"><b>02</b> Configure</div><h3>Manage the publishing profile</h3><p>Install the CLI and skill on an approved workstation. Provide a managed profile with the exact host and URL, and select it with <code>DUMPS_CONFIG</code> when people have multiple destinations.</p></article>
         <article class="step"><div class="step-top"><b>03</b> Create</div><h3>Ask the skill to publish internally</h3><p>The skill follows the requested specialist and style, prepares the HTML, then uses the selected publisher. Claude for Work Artifacts stay inside the organization; ChatGPT Sites use the active workspace’s sharing rules. A hosted agent still needs an approved connector to reach a private dumps host.</p></article>
       </div>
-      <div class="prompt"><b>Example request</b><code>/dump-this enterprise incident report for the security team, publish on our internal dumps host</code></div>
+      <div class="prompt"><b>Example request</b><code>Create an enterprise incident report for the security team and publish it on our internal dumps host.</code></div>
     </div></section>
 
     <section><div class="shell secure">
@@ -113,14 +113,14 @@ section{padding:clamp(58px,8vw,94px) 0;border-top:1px solid var(--line)}h2{max-w
         <div>
           <span class="eyebrow"><i aria-hidden="true"></i>Enterprise · auto-hospedado · sob controle da organização</span>
           <h1>Dê aos artefatos da empresa um lugar <em>dentro da sua rede.</em></h1>
-          <p class="lead">Para publicar num host dumps interno, combine <code>/dump-this</code> com o CLI gerenciado e a camada de acesso da organização. A skill também pode usar Claude Artifacts ou ChatGPT Sites na conta de trabalho autenticada quando a audiência desse publicador seguir a policy da empresa.</p>
-          <div class="actions"><a class="btn primary" href="https://github.com/grippado/dumps/blob/main/docs/pt-BR/enterprise.md">Ler o guia de configuração</a><a class="btn" href="../dump-this.zip" download>Baixar a skill</a></div>
+          <p class="lead">Para publicar num host dumps interno, peça à skill <code>dump-this</code> para usar um CLI gerenciado e a camada de acesso da organização. A skill também pode usar Claude Artifacts ou ChatGPT Sites na conta de trabalho autenticada quando a audiência desse publicador seguir a policy da empresa.</p>
+          <div class="actions"><a class="btn primary" href="https://github.com/grippado/dumps/blob/main/docs/pt-BR/enterprise.md">Ler o guia de configuração</a><a class="btn" href="../skill/">Instalar a skill</a></div>
           <p class="tiny-note">Uma receita de auto-hospedagem para equipes que já operam o próprio serviço e suas políticas de acesso.</p>
         </div>
         <div class="route" role="img" aria-label="Fluxo de exemplo: alguém pede à skill dump-this, uma máquina configurada pela organização publica por SSH e rsync, e a equipe lê no host interno de dumps atrás do SSO ou da VPN.">
           <div class="route-head"><span>Fluxo interno de exemplo</span><strong>Privado por política</strong></div>
           <div class="route-nodes">
-            <div class="node"><span class="symbol">IA</span><span><strong>Pessoa + /dump-this</strong><small>Escolhe um especialista e cria um artefato HTML</small></span><span class="badge">receita da skill</span></div>
+            <div class="node"><span class="symbol">IA</span><span><strong>Pessoa + dump-this</strong><small>Escolhe um especialista e cria um artefato HTML</small></span><span class="badge">receita da skill</span></div>
             <div class="connector"></div>
             <div class="node"><span class="symbol">CLI</span><span><strong>Máquina gerenciada</strong><small>DUMPS_CONFIG aprovado · SSH + rsync</small></span><span class="badge">acesso de publicação</span></div>
             <div class="connector"></div>
@@ -139,7 +139,7 @@ section{padding:clamp(58px,8vw,94px) 0;border-top:1px solid var(--line)}h2{max-w
         <article class="step"><div class="step-top"><b>02</b> Configure</div><h3>Gerencie o perfil de publicação</h3><p>Instale o CLI e a skill numa máquina aprovada. Forneça um perfil gerenciado com o host e a URL exatos e selecione-o com <code>DUMPS_CONFIG</code> quando houver mais de um destino.</p></article>
         <article class="step"><div class="step-top"><b>03</b> Crie</div><h3>Peça à skill para publicar dentro da empresa</h3><p>A skill segue o especialista e o estilo pedidos, prepara o HTML e usa o publicador selecionado. Artifacts do Claude for Work ficam dentro da organização; Sites do ChatGPT seguem as regras de compartilhamento do workspace ativo. Um agente hospedado ainda precisa de um conector aprovado para acessar um host dumps privado.</p></article>
       </div>
-      <div class="prompt"><b>Exemplo de pedido</b><code>/dump-this enterprise relatório do incidente para o time de segurança, publicar no dumps interno</code></div>
+      <div class="prompt"><b>Exemplo de pedido</b><code>Crie um relatório do incidente para o time de segurança e publique no host interno de dumps.</code></div>
     </div></section>
 
     <section><div class="shell secure">

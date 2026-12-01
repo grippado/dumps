@@ -1,0 +1,20 @@
+{
+  "name": "dumps",
+  "interface": {
+    "displayName": "Dumps"
+  },
+  "plugins": [
+    {
+      "name": "dump-this",
+      "source": {
+        "source": "local",
+        "path": "./agents/plugins/dump-this"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -8,7 +8,7 @@ configuration; it does not create an organization, identity provider, or publish
 Ask for it explicitly, or say that the material must stay inside the company:
 
 ```text
-/dump-this enterprise incident report for the security team, publish on our internal dumps host
+Create an enterprise incident report for the security team and publish it on our internal dumps host.
 ```
 
 ## How publishing works
@@ -95,5 +95,5 @@ can be kept private to the active workspace; public publishing in Enterprise is 
 default and requires workspace permission. The skill uses the account already signed in and never
 switches to a personal account. If the native publisher is unavailable or its audience cannot be
 verified, keep the HTML in the approved workspace or use an approved internal dumps CLI profile.
-See [`agents/skills/dump-this/recipes/publishing.md`](../agents/skills/dump-this/recipes/publishing.md)
+See [`agents/plugins/dump-this/skills/dump-this/recipes/publishing.md`](../agents/plugins/dump-this/skills/dump-this/recipes/publishing.md)
 for the publisher rules.

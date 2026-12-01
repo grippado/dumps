@@ -341,11 +341,11 @@ footer .links a{font-family:var(--mono);font-size:12px;text-transform:uppercase;
       <div class="rows">
         <div class="row">
           <h3>Claude Code</h3>
-          <div><p>In any terminal, no clone needed:</p><code class="cmd">curl -fsSL https://grippado.github.io/dumps/dump-this.zip -o /tmp/dump-this.zip &amp;&amp; unzip -oq /tmp/dump-this.zip -d ~/.claude/skills</code><p>Then ask with <code>/dump-this</code> in a new session.</p></div>
+          <div><p>Install from the plugin marketplace:</p><code class="cmd">claude plugin marketplace add grippado/dumps<br>claude plugin install dump-this@dumps</code><p>Then invoke <code>/dump-this:dump-this</code> or ask in plain words.</p></div>
         </div>
         <div class="row">
           <h3>Codex</h3>
-          <div><p>Same zip, Codex's skills folder:</p><code class="cmd">curl -fsSL https://grippado.github.io/dumps/dump-this.zip -o /tmp/dump-this.zip &amp;&amp; unzip -oq /tmp/dump-this.zip -d ~/.codex/skills</code><p>Then ask for a dump in plain words in a new session.</p></div>
+          <div><p>Install from the plugin marketplace:</p><code class="cmd">codex plugin marketplace add grippado/dumps<br>codex plugin add dump-this@dumps</code><p>Then ask for a dump in plain words. Update with <code>codex plugin marketplace upgrade dumps</code>.</p></div>
         </div>
         <div class="row">
           <h3>claude.ai</h3>
@@ -369,7 +369,7 @@ footer .links a{font-family:var(--mono);font-size:12px;text-transform:uppercase;
       <h2 id="how-title">Install. Ask. Ship the page.</h2>
       <ol class="steps">
         <li><span class="big" aria-hidden="true">1</span><h3>Install the skill</h3><p>In whichever of the four harnesses you already use.</p></li>
-        <li><span class="big" aria-hidden="true">2</span><h3>Ask in your words</h3><p>"/dump-this landing page for the dump-this skill, Swiss poster style." That request made this page.</p></li>
+        <li><span class="big" aria-hidden="true">2</span><h3>Ask in your words</h3><p>"Make a landing page for the dump-this skill, Swiss poster style." That request made this page.</p></li>
         <li><span class="big" aria-hidden="true">3</span><h3>Get the page</h3><p>As an artifact, canvas or file. With dumps, as a hidden link on your domain until you click Publicar.</p></li>
       </ol>
     </div>
