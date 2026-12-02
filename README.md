@@ -155,6 +155,10 @@ make check
 
 `make check` runs gofmt, `go vet`, shellcheck and the Go tests, the same as CI.
 
+## Review agents
+
+The repo ships a small suite of read-only [Claude Code](https://claude.com/claude-code) subagents in [`.claude/agents/`](.claude/agents/) that review a change the way a maintainer would: one orchestrator (`dumps-repo-owner`) and four specialists for the CLI, the install flow, the server boundary and the docs. They are review checklists, not a replacement for `make check` or CI, and they never run the CLI or touch a real instance. With Claude Code open in a clone, ask it to use the `dumps-repo-owner` agent to review a PR or a branch. See the [suite guide](.claude/agents/README.md).
+
 ## Built with flux
 
 dumps was built end to end with [flux](https://grippado.github.io/flux/), a family of commands

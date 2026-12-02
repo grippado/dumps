@@ -332,6 +332,16 @@ codex plugin add dump-this@dumps</pre><p data-i18n="h2_p">Install from the plugi
   </div>
 </section>
 
+<section id="review-agents">
+  <div class="wrap">
+    <h2 data-i18n="rev_h">Review agents for contributors</h2>
+    <p class="sub" data-i18n="rev_sub">The repo includes read-only Claude Code subagents that review a change like a maintainer would: the CLI, the install flow, the server boundary and the docs. They are checklists, not a replacement for make check or CI.</p>
+    <div class="ctas">
+      <a class="btn primary" href="https://github.com/grippado/dumps/tree/main/.claude/agents" data-i18n="rev_cta">Browse .claude/agents</a>
+    </div>
+  </div>
+</section>
+
 <section id="more">
   <div class="wrap">
     <h2 data-i18n="more_h">More from the same workshop</h2>
@@ -395,6 +405,7 @@ start_4:"Abra http://localhost:8090 para os dumps e http://localhost:8091/_dumps
 oss_h:"Feito em aberto, pronto para o seu PR",oss_sub:"O dumps é MIT. A saída de cada renderizador é fixada por arquivos golden, o CI roda gofmt, vet, shellcheck e o race detector, e a documentação existe em inglês e português.",
 oss_cta:"Como contribuir",oss_issues:"Issues abertas",
 wanted_h:"Boas primeiras contribuições",w1:"Traduzir os textos da interface (hoje em português) e criar uma tabela de i18n",w2:"Novas receitas: Fly.io, um NAS, frp, um VPS simples com HTTPS automático",w3:"Mais receitas de dump para a skill do agente",w4:"Um servidor MCP e uma API para publicar de qualquer lugar (no roadmap)",
+rev_h:"Agentes de review para quem contribui",rev_sub:"O repo inclui subagentes do Claude Code, somente leitura, que revisam uma mudança como um mantenedor faria: o CLI, o fluxo de instalação, a fronteira do servidor e os docs. São checklists, não substituem o make check nem o CI.",rev_cta:"Ver .claude/agents",
 more_h:"Mais da mesma oficina",more_sub:"O dumps foi feito de ponta a ponta com o flux: cada fatia foi refinada, construída, revisada e iterada com ele. Essas ferramentas moram lado a lado.",
 flux_p:"Uma família de comandos para agentes de IA (review, iterate, refine, build) como plugin para Claude Code, Cursor e Codex.",
 violeet_p:"Um quadro local para rodar e acompanhar várias sessões de agente lado a lado.",
