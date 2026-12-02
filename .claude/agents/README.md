@@ -16,7 +16,7 @@ They do not replace `make check` or CI. They look for what those cannot see: bas
 
 ## How to use
 
-Open the repository with Claude Code and ask for a review of a pull request or branch. The `description` of `dumps-repo-owner` is written so it is picked automatically for review requests, or you can name it:
+Open the repository with Claude Code and ask for a review of a pull request or branch. The `description` of `dumps-repo-owner` is written so it should be picked for review requests, or you can name it:
 
 ```text
 Use the dumps-repo-owner agent to review PR 123
@@ -32,7 +32,7 @@ The report has the sections Scope, Critical Issues, Important Issues, Notes, Age
 
 ## What they do and do not do
 
-- They are read-only. They read files, diffs and PR metadata (`git`, `gh pr view`, `grep`) and may run `shellcheck` and `bash -n` on the script. They do not write or edit files, commit, push or comment on the PR.
+- They are read-only by instruction: Bash is available for `git`, `gh pr view`, `grep`, `shellcheck` and `bash -n`, and your Claude Code permission settings still apply to every command. They do not write or edit files, commit, push or comment on the PR.
 - They never start a dumps instance, never install anything, never run `make`, `go build` or `go test`, and never run a `dumps` verb. Run `make check` yourself.
 - They do not touch a real instance: no `ssh`, `curl` or CLI verb against anybody's host.
 - They do not test on macOS or Termux. Anything that needs a real macOS, Termux, launchd, systemd-user, runit, Cloudflare Access or ssh destination is reported as not executed, never as verified.
