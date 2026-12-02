@@ -110,14 +110,14 @@ Os códigos de saída estão em [architecture.md](architecture.md#códigos-de-sa
 | `manifesto` | `$DUMPS_URL/manifest.webmanifest` responde 200 com `application/manifest+json` e corpo JSON de objeto |
 | `barra` | `$DUMPS_URL/_/dumps-bar.js` tem o mesmo conteúdo da barra que este CLI monta a partir de `web/dumps-bar.js` (mais o snippet do GA4 se `DUMPS_GA_ID` estiver definido), comparado pelo mesmo hash de 10 caracteres que vira o `?v=` |
 
-Sai com 0 se todas passam e com 4 se alguma falha, depois de rodar todas.
+Sai com 0 se todas passam e com 4 se alguma falha, depois de rodar todas. Um problema na configuração local (sem `curl` ou `jq`, `DUMPS_GA_ID` inválido) sai com 1 antes de rodar qualquer checagem.
 
 Limites:
 
 - As checagens HTTP rodam da máquina que executa o CLI, sem credenciais e sem seguir redirecionamentos. Um destino atrás de login (Access, Tailscale, SSO) responde redirecionamento ou 401/403 e reprova `home`, `manifesto` e `barra`.
-- A barra só é regravada num publish. Depois de um `install-dumpsd` com barra nova, `barra` reprova até o próximo `dumps publish`. Páginas de dumps publicados antes mantêm o `?v=` antigo: não são inspecionadas, então nunca reprovam a checagem.
+- A barra só é gravada num publish. Numa instância nova, ou depois de um `install-dumpsd` com barra nova, `barra` reprova (404 ou hash diferente) até o próximo `dumps publish`. Páginas de dumps publicados antes mantêm o `?v=` antigo: não são inspecionadas, então nunca reprovam a checagem.
 - `versão` lê o binário instalado, não o processo em execução: um serviço que não foi reiniciado ainda passa nela. Quem mostra o serviço no ar são as checagens HTTP.
-- `versão` reprova num repositório `-dirty`, porque o binário instalado foi compilado de outra árvore.
+- Com `server/` sujo, a versão é `<hash do último commit em server/>-dirty`, que não identifica o conteúdo. `versão` ainda passa quando o binário instalado também é `-dirty` do mesmo commit, mesmo que tenha sido compilado de outra árvore suja, então não serve de gate nesse estado.
 
 ## Destinos
 

@@ -110,14 +110,14 @@ Exit codes are in [architecture.md](architecture.md#cli-exit-codes).
 | `manifesto` | `$DUMPS_URL/manifest.webmanifest` answers 200 with `application/manifest+json` and a JSON object body |
 | `barra` | `$DUMPS_URL/_/dumps-bar.js` has the same content as the bar this CLI builds from `web/dumps-bar.js` (plus the GA4 snippet when `DUMPS_GA_ID` is set), compared by the same 10-character hash that becomes `?v=` |
 
-It exits 0 when all pass and 4 when any fails, after running every check.
+It exits 0 when all pass and 4 when any fails, after running every check. A problem in the local setup (no `curl` or `jq`, an invalid `DUMPS_GA_ID`) exits 1 before any check runs.
 
 Limits:
 
 - The HTTP checks run from the machine that runs the CLI, with no credentials and no redirects. A destination behind a login (Access, Tailscale, SSO) answers a redirect or 401/403 there and fails `home`, `manifesto` and `barra`.
-- The bar is only rewritten on a publish. After `install-dumpsd` with a new bar, `barra` fails until the next `dumps publish`. Dump pages published earlier keep their old `?v=`: they are not inspected, so they never fail the check.
+- The bar is only written on a publish. On a new instance, or after `install-dumpsd` with a new bar, `barra` fails (404 or a different hash) until the next `dumps publish`. Dump pages published earlier keep their old `?v=`: they are not inspected, so they never fail the check.
 - `versão` reads the installed binary, not the running process: a service that was not restarted still passes it. The HTTP checks are what show the service is up.
-- `versão` fails on a `-dirty` repo, because the installed binary was built from a different tree.
+- With a dirty `server/`, the version is `<hash of the last commit in server/>-dirty`, which does not identify the content. `versão` still passes when the installed binary is `-dirty` from the same commit, even if it was built from another dirty tree, so it is not a gate in that state.
 
 ## Destinations
 
