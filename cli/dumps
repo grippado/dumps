@@ -966,13 +966,25 @@ verify_http() {
   echo "${code:-000}"
 }
 
+verify_status() {
+  if [[ "$1" == "000" ]]; then
+    echo "sem resposta (conexão, DNS, TLS ou timeout de 15s)"
+  else
+    echo "respondeu $1"
+  fi
+}
+
 verify_instance() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps verify"
   require_url
   command -v curl >/dev/null || die 1 "curl não encontrado nesta máquina"
+  command -v jq >/dev/null || die 1 "jq não encontrado nesta máquina"
   VERIFY_FAILED=0
   local work got want code ctype expected served
   work="$(mktemp -d)"
+  VERIFY_WORK="$work"
+  trap 'rm -rf "$VERIFY_WORK"' EXIT
+  expected="$(build_bar "$work/bar.expected")"
 
   want="$(dumpsd_version)"
   if [[ "$HOST" == "local" && ! -x "$ROOT/bin/dumpsd" ]]; then
@@ -993,13 +1005,13 @@ verify_instance() {
   if [[ "$code" == "200" ]]; then
     verify_ok home "$BASE_URL/ respondeu 200"
   else
-    verify_fail home "$BASE_URL/ respondeu $code, esperado 200"
+    verify_fail home "$BASE_URL/ $(verify_status "$code"), esperado 200"
   fi
 
   code="$(verify_http /manifest.webmanifest "$work/pwa" "$work/pwa.h")"
   ctype="$(tr -d '\r' <"$work/pwa.h" 2>/dev/null | awk -F': ' 'tolower($1) == "content-type" { print tolower($2) }' | tail -n 1 || true)"
   if [[ "$code" != "200" ]]; then
-    verify_fail manifesto "$BASE_URL/manifest.webmanifest respondeu $code, esperado 200"
+    verify_fail manifesto "$BASE_URL/manifest.webmanifest $(verify_status "$code"), esperado 200"
   elif [[ "$ctype" != application/manifest+json* ]]; then
     verify_fail manifesto "content-type é '${ctype:-ausente}', esperado application/manifest+json"
   elif ! jq -e 'type == "object"' "$work/pwa" >/dev/null 2>&1; then
@@ -1008,10 +1020,9 @@ verify_instance() {
     verify_ok manifesto "$BASE_URL/manifest.webmanifest com application/manifest+json"
   fi
 
-  expected="$(build_bar "$work/bar.expected")"
   code="$(verify_http /_/dumps-bar.js "$work/bar" "$work/bar.h")"
   if [[ "$code" != "200" ]]; then
-    verify_fail barra "$BASE_URL/_/dumps-bar.js respondeu $code, esperado 200"
+    verify_fail barra "$BASE_URL/_/dumps-bar.js $(verify_status "$code"), esperado 200$([[ "$code" != "404" ]] || echo "; a barra só é gravada num publish, rode: dumps publish")"
   else
     served="$(shasum -a 256 "$work/bar" | cut -c1-10)"
     if [[ "$served" == "$expected" ]]; then
@@ -1022,6 +1033,7 @@ verify_instance() {
   fi
 
   rm -rf "$work"
+  trap - EXIT
   [[ $VERIFY_FAILED -eq 0 ]] || die 4 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}"
   echo "instância saudável: ${DEST:-$BASE_URL}"
 }
