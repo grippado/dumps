@@ -331,6 +331,7 @@ install_dumpsd() {
   rm -rf "$out"
   remote "
     chmod 755 bin/.dumpsd.tmp && new=\$(bin/.dumpsd.tmp version) || exit 4
+    new=\$(printf %s \"\$new\" | tr -cd 'A-Za-z0-9._-')
     cur=
     if [ -x bin/dumpsd ]; then
       cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
@@ -359,14 +360,29 @@ install_dumpsd() {
 rollback_dumpsd() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps rollback-dumpsd"
   preflight_ssh
+  if [[ "$SERVICE" != "none" ]]; then
+    local abs
+    abs="$(remote pwd)" || die 4 "não consegui resolver $ROOT no servidor"
+    serve_args "$abs" >/dev/null
+  fi
   local rc=0
   remote "
-    prev=\$(ls -t bin/dumpsd.* 2>/dev/null | head -1)
-    [ -n \"\$prev\" ] || exit 3
+    n=0
+    prev=
+    for f in bin/dumpsd.*; do
+      [ -f \"\$f\" ] || continue
+      n=\$((n + 1))
+      prev=\$f
+    done
+    [ \"\$n\" -ge 1 ] || exit 3
+    [ \"\$n\" -eq 1 ] || exit 6
     ver=\${prev#bin/dumpsd.}
     cp -p \"\$prev\" bin/.dumpsd.tmp && chmod 755 bin/.dumpsd.tmp && bin/.dumpsd.tmp version >/dev/null || { rm -f bin/.dumpsd.tmp; exit 4; }
     cur=
-    [ ! -x bin/dumpsd ] || cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
+    if [ -x bin/dumpsd ]; then
+      cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
+      [ -n \"\$cur\" ] || echo 'aviso: o dumpsd instalado não respondeu a version; a cópia anterior será consumida sem guardar o atual' >&2
+    fi
     if [ -n \"\$cur\" ] && [ \"\$cur\" != \"\$ver\" ]; then
       if cp -p bin/dumpsd bin/.dumpsd.keep.tmp && mv bin/.dumpsd.keep.tmp bin/dumpsd.\$cur; then
         echo \"atual guardado em bin/dumpsd.\$cur\"
@@ -377,9 +393,11 @@ rollback_dumpsd() {
     fi
     mv bin/.dumpsd.tmp bin/dumpsd || { rm -f bin/.dumpsd.tmp; exit 4; }
     [ \"\$prev\" = bin/dumpsd.\$cur ] || rm -f \"\$prev\"
-    bin/dumpsd version" || rc=$?
+    bin/dumpsd version || exit 5" || rc=$?
   [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
   [[ $rc -ne 3 ]] || die 4 "não há dumpsd anterior guardado em $ROOT/bin; ele nasce no próximo install-dumpsd"
+  [[ $rc -ne 6 ]] || die 4 "há mais de uma cópia bin/dumpsd.* em $ROOT/bin; deixe só a que quer restaurar e rode de novo"
+  [[ $rc -ne 5 ]] || die 5 "o dumpsd foi trocado, mas o version do binário restaurado falhou; confira $ROOT/bin/dumpsd e o serviço"
   [[ $rc -eq 0 ]] || die 4 "falha ao voltar o dumpsd; o instalado continua no lugar"
   install_service
 }
