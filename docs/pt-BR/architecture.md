@@ -131,4 +131,4 @@ O servidor precisa de `rsync` e de `bin/dumpsd`. Ele não precisa de Go, Chrome 
 | 3 | Servidor inalcançável |
 | 4 | Falha remota |
 
-O `dumpsd apply` ainda usa 5 (ação aplicada, mas home e listagem não foram regeneradas; rode `dumps regen`) e 6 (o dump não existe). O CLI traduz os dois em mensagens.
+`install-dumpsd` e `rollback-dumpsd` também saem com 5 quando o binário foi trocado mas o `version` final falhou. O `dumpsd apply` usa 5 (ação aplicada, mas home e listagem não foram regeneradas; rode `dumps regen`) e 6 (o dump não existe). O CLI traduz os dois em mensagens.
