@@ -54,7 +54,7 @@ cli/dumps config
 
 The values that go into the service (the resolved root, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD` and each login in `DUMPS_TAILSCALE_ALLOW`) may only contain letters, digits and `: / . _ @ -`. Spaces, quotes and any other character make `install-dumpsd` stop.
 
-The CLI needs `bash`, `jq`, `rsync`, `python3` and `ssh` (for remote hosts). `go` is needed for `install-dumpsd`.
+The CLI needs `bash`, `curl`, `jq`, `rsync`, `python3` and `ssh` (for remote hosts). `go` is needed for `install-dumpsd`.
 
 ### CLI commands
 
@@ -105,18 +105,18 @@ Exit codes are in [architecture.md](architecture.md#cli-exit-codes).
 
 | Check | Passes when |
 |-------|-------------|
-| `versão` | `bin/dumpsd version` on the server (over ssh, or in `$DUMPS_ROOT` for a local host) equals the version of this repo, the same one `install-dumpsd` stamps |
+| `versão` | the installed binary: `bin/dumpsd version` on the server (over ssh, or in `$DUMPS_ROOT` for a local host) equals the version of this repo, the same one `install-dumpsd` stamps |
 | `home` | `$DUMPS_URL/` answers 200 |
 | `manifesto` | `$DUMPS_URL/manifest.webmanifest` answers 200 with `application/manifest+json` and a JSON object body |
 | `barra` | `$DUMPS_URL/_/dumps-bar.js` has the same content as the bar this CLI builds from `web/dumps-bar.js` (plus the GA4 snippet when `DUMPS_GA_ID` is set), compared by the same 10-character hash that becomes `?v=` |
 
-It exits 0 when all pass and 4 when any fails, after running every check. A problem in the local setup (no `curl` or `jq`, an invalid `DUMPS_GA_ID`) exits 1 before any check runs.
+It exits 0 when all pass, 3 when the server could not be reached over ssh, and 4 when any other check fails, after running every check. A problem in the local setup (no `curl` or `jq`, an invalid `DUMPS_GA_ID`) exits 1 before any check runs.
 
 Limits:
 
 - The HTTP checks run from the machine that runs the CLI, with no credentials and no redirects. A destination behind a login (Access, Tailscale, SSO) answers a redirect or 401/403 there and fails `home`, `manifesto` and `barra`.
 - The bar is only written on a publish. On a new instance, or after `install-dumpsd` with a new bar, `barra` fails (404 or a different hash) until the next `dumps publish`. Dump pages published earlier keep their old `?v=`: they are not inspected, so they never fail the check.
-- `versão` reads the installed binary, not the running process: a service that was not restarted still passes it. The HTTP checks are what show the service is up.
+- `versão` reads the installed binary, not the running process: a service that was not restarted still passes it, because nothing exposes the version the running process serves. The HTTP checks are what show the service is up.
 - With a dirty `server/`, the version is `<hash of the last commit in server/>-dirty`, which does not identify the content. `versão` still passes when the installed binary is `-dirty` from the same commit, even if it was built from another dirty tree, so it is not a gate in that state.
 
 ## Destinations

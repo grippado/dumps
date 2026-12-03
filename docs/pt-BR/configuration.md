@@ -54,7 +54,7 @@ cli/dumps config
 
 Os valores que vão para o serviço (a raiz resolvida, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD` e cada login de `DUMPS_TAILSCALE_ALLOW`) só podem ter letras, números e `: / . _ @ -`. Espaços, aspas e qualquer outro caractere fazem o `install-dumpsd` parar.
 
-O CLI depende de `bash`, `jq`, `rsync`, `python3` e `ssh` (para hosts remotos). O `go` é necessário para o `install-dumpsd`.
+O CLI depende de `bash`, `curl`, `jq`, `rsync`, `python3` e `ssh` (para hosts remotos). O `go` é necessário para o `install-dumpsd`.
 
 ### Comandos do CLI
 
@@ -105,18 +105,18 @@ Os códigos de saída estão em [architecture.md](architecture.md#códigos-de-sa
 
 | Checagem | Passa quando |
 |----------|--------------|
-| `versão` | `bin/dumpsd version` no servidor (por ssh, ou em `$DUMPS_ROOT` num host local) é igual à versão deste repositório, a mesma que o `install-dumpsd` grava |
+| `versão` | o binário instalado: `bin/dumpsd version` no servidor (por ssh, ou em `$DUMPS_ROOT` num host local) é igual à versão deste repositório, a mesma que o `install-dumpsd` grava |
 | `home` | `$DUMPS_URL/` responde 200 |
 | `manifesto` | `$DUMPS_URL/manifest.webmanifest` responde 200 com `application/manifest+json` e corpo JSON de objeto |
 | `barra` | `$DUMPS_URL/_/dumps-bar.js` tem o mesmo conteúdo da barra que este CLI monta a partir de `web/dumps-bar.js` (mais o snippet do GA4 se `DUMPS_GA_ID` estiver definido), comparado pelo mesmo hash de 10 caracteres que vira o `?v=` |
 
-Sai com 0 se todas passam e com 4 se alguma falha, depois de rodar todas. Um problema na configuração local (sem `curl` ou `jq`, `DUMPS_GA_ID` inválido) sai com 1 antes de rodar qualquer checagem.
+Sai com 0 se todas passam, com 3 se o servidor não respondeu por ssh e com 4 se qualquer outra falha, depois de rodar todas. Um problema na configuração local (sem `curl` ou `jq`, `DUMPS_GA_ID` inválido) sai com 1 antes de rodar qualquer checagem.
 
 Limites:
 
 - As checagens HTTP rodam da máquina que executa o CLI, sem credenciais e sem seguir redirecionamentos. Um destino atrás de login (Access, Tailscale, SSO) responde redirecionamento ou 401/403 e reprova `home`, `manifesto` e `barra`.
 - A barra só é gravada num publish. Numa instância nova, ou depois de um `install-dumpsd` com barra nova, `barra` reprova (404 ou hash diferente) até o próximo `dumps publish`. Páginas de dumps publicados antes mantêm o `?v=` antigo: não são inspecionadas, então nunca reprovam a checagem.
-- `versão` lê o binário instalado, não o processo em execução: um serviço que não foi reiniciado ainda passa nela. Quem mostra o serviço no ar são as checagens HTTP.
+- `versão` lê o binário instalado, não o processo em execução: um serviço que não foi reiniciado ainda passa nela, porque nada expõe a versão que o processo em execução serve. Quem mostra o serviço no ar são as checagens HTTP.
 - Com `server/` sujo, a versão é `<hash do último commit em server/>-dirty`, que não identifica o conteúdo. `versão` ainda passa quando o binário instalado também é `-dirty` do mesmo commit, mesmo que tenha sido compilado de outra árvore suja, então não serve de gate nesse estado.
 
 ## Destinos
