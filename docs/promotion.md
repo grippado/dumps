@@ -7,19 +7,20 @@ The hosts are described in [hosts/linux.md](hosts/linux.md), [hosts/macos.md](ho
 ## Rules
 
 - The version comes from git. On a commit with the exact tag `vX.Y.Z` the version is `X.Y.Z`. On any other commit it is the hash of the last commit that touched `server/`. With uncommitted changes in `server/` it is `<hash>-dirty.<checksum>`.
-- Step 1 may run on an untagged candidate commit. Steps 2 and 3 run only from a checkout of the release tag. A build outside the tag fails the step, and so does any version that is not `X.Y.Z`, with or without `-dirty`.
+- Step 1 may run on an untagged candidate commit. Steps 2 and 3 run only from a checkout of the release tag. Record the step as `failed` for a build outside the tag and for any version that is not `X.Y.Z`, with or without `-dirty`: nothing in the CLI enforces this, so it is your check.
 - Creating the tag is the owner's decision. This page describes the rule and never runs it.
-- Check the build before steps 2 and 3. The first command must print the tag and the second must print nothing.
+- Check the build before steps 2 and 3. The first command must print the tag and the second must print nothing, for any path: the bar comes from `web/` and the CLI from `cli/`, not only from `server/`.
 
 ```bash
 git describe --tags --exact-match HEAD
 ```
 
 ```bash
-git status --porcelain -- server
+git status --porcelain
 ```
 
 - Name each real instance with a registered destination (`dumps dest add`, see [Destinations](configuration.md#destinations)) and pass `--to <destination>` to every command in steps 2 and 3. Without `--to`, the command uses your default config, which may be a real instance.
+- `./page.html` in this page is any small HTML file you create for the check, for example one with a heading. The check dump is published with `--hidden`, so it never appears on a home, and it is removed at the end of each step.
 - To roll back, see [Going back](#going-back).
 
 ## Record the results
@@ -37,7 +38,7 @@ If a step fails, stop, record `failed` with the failing command and exit code, a
 
 ## Step 1: local, isolated instance
 
-The goal is an instance that shares nothing with a real one: its own root, ports, config and data, with the admin opened through `localhost`. Pick an empty directory and call it `<dir>`. Choose two free ports; the examples use 18990 and 18991. Run every command in a shell with no `DUMPS_*` variable exported, so nothing from the environment overrides the config below.
+The goal is an instance that shares nothing with a real one: its own root, ports, config and data, with the admin opened through `localhost`. Pick an empty directory and call it `<dir>`. Choose two free ports; the examples use 18990 and 18991. Run every command in a shell with no `DUMPS_*` variable exported except the `DUMPS_CONFIG` set below, so nothing from the environment overrides the config.
 
 1. Create the root.
 
@@ -56,7 +57,7 @@ DUMPS_ADMIN_LISTEN=127.0.0.1:18991
 DUMPS_SERVICE=none
 ```
 
-3. Point the CLI at it and check the effective configuration. The root, URL and listeners must be the ones above.
+3. Point the CLI at it and check the effective configuration. The root, URL and listeners must be the ones above, `host` must be `local` and `service` must be `none`: that is what keeps `install-dumpsd` from touching a real service. Repeat the export and this check in every terminal you use.
 
 ```bash
 export DUMPS_CONFIG=<dir>/config
@@ -96,13 +97,13 @@ dumps verify
 
 10. Stop `serve-local` with Ctrl-C and confirm the ports are free. Delete `<dir>` when you no longer need it.
 
-Result: `passed` when steps 4 to 8 behave as written. Record `failed` with the first command that did not.
+Result: `passed` when steps 3 to 8 behave as written. Record `failed` with the first command that did not.
 
 ## Step 2: intermediate host
 
 This is the always-on host you trust before the phone. Check out the release tag, confirm the build as in [Rules](#rules), and run everything with `--to <destination>`.
 
-1. Install the new binary. It tests, builds for the destination, replaces `bin/dumpsd`, keeps the replaced binary as `bin/dumpsd.<version>` and updates the service.
+1. Install the new binary. It tests, builds for the destination, replaces `bin/dumpsd`, keeps the replaced binary as `bin/dumpsd.<version>` (when the installed one answers `version` and differs from the new one) and updates the service.
 
 ```bash
 dumps install-dumpsd --to <destination>
@@ -110,23 +111,29 @@ dumps install-dumpsd --to <destination>
 
 2. If this is an upgrade from v1.1.0, do the manual steps in [Updating from v1.1.0 to v1.2.x](#updating-from-v110-to-v12x) now.
 
-3. Verify.
+3. Verify. Here only `barra` may fail, because the new bar is not written yet. Any other failed check ends the step.
 
 ```bash
 dumps verify --to <destination>
 ```
 
-4. Publish once, so the new bar is written, then verify again. `barra` fails on a new instance until this publish. Dump pages published earlier keep the old bar: it only reaches them on a later publish of each one.
+4. Publish once, so the new bar is written, then verify again. `barra` fails on a new instance, or after an install with a new bar, until this publish. Dump pages published earlier keep the old bar: it only reaches them on a later publish of each one.
 
 ```bash
-dumps publish ./page.html --id promotion-check --to <destination>
+dumps publish ./page.html --id promotion-check --hidden --to <destination>
 ```
 
 ```bash
 dumps verify --to <destination>
 ```
 
-5. Open the home, a dump and the admin of the destination in a browser.
+5. Open the home, `promotion-check` and the admin of the destination in a browser.
+
+6. Remove the check dump.
+
+```bash
+dumps rm promotion-check --to <destination>
+```
 
 Result: `passed` when the second `verify` exits 0 and the browser check works. Exit 3 means the host could not be reached over ssh, and 4 means a check failed.
 
@@ -146,16 +153,16 @@ Same commands as step 2, with the phone destination. The service is `termux-runi
 dumps install-dumpsd --to <destination>
 ```
 
-2. Do the manual steps for an upgrade from v1.1.0 if they apply, in the phone's Caddyfile.
+2. Do the manual steps for an upgrade from v1.1.0 if they apply, in the phone's Caddyfile. Caddy runs there as a runit service, so reload it as described in [Updating from v1.1.0 to v1.2.x](#updating-from-v110-to-v12x).
 
-3. Verify, publish once and verify again, as in step 2.
+3. Verify, publish once and verify again, as in step 2. The first `verify` may fail only on `barra`.
 
 ```bash
 dumps verify --to <destination>
 ```
 
 ```bash
-dumps publish ./page.html --id promotion-check --to <destination>
+dumps publish ./page.html --id promotion-check --hidden --to <destination>
 ```
 
 ```bash
@@ -163,6 +170,12 @@ dumps verify --to <destination>
 ```
 
 4. Open the home on the phone's public URL in a browser.
+
+5. Remove the check dump.
+
+```bash
+dumps rm promotion-check --to <destination>
+```
 
 Result: `passed` when the second `verify` exits 0.
 
@@ -181,6 +194,18 @@ header @manifest Content-Type application/manifest+json
 
 ```bash
 sudo systemctl reload caddy
+```
+
+   On the phone, where Caddy is a runit service:
+
+```bash
+SVDIR=$PREFIX/var/service sv restart caddy
+```
+
+   On a Mac, where Caddy runs from `caddy run` or your own launchd agent, reload it with the Caddyfile in use, or restart the process:
+
+```bash
+caddy reload --config <Caddyfile>
 ```
 
 3. Rebuild the home, the PWA manifest and the icons.
@@ -209,11 +234,13 @@ What to expect:
 
 - It only restarts the service. It does not rewrite the unit or the plist, so a change that `install-dumpsd` made to them stays. With `DUMPS_SERVICE=none` there is nothing to restart.
 - The binary it replaces is kept the same way, so running it again goes forward.
-- It exits 4 when there is no copy yet, which happens before the first `install-dumpsd` that replaced a binary, or when there is more than one `bin/dumpsd.*` in the root (keep only the one to restore).
+- It exits 4 when there is no copy yet, which happens before the first `install-dumpsd` that replaced a binary or when the installed binary did not answer `version`, or when there is more than one `bin/dumpsd.*` in the root (keep only the one to restore).
 - It exits 5 when the binary was swapped but its final `version` failed. Check `bin/dumpsd` and the service.
 - A second `install-dumpsd` replaces the copy, so roll back before installing again.
+- It does not undo the bar written by a publish, so `barra` can fail after a rollback until you publish from the older checkout.
+- If a later release changes the flags the service runs with, the older binary may not start under the newer unit.
 
-To verify a rollback, check out the tag of the version you went back to and run `dumps verify --to <destination>`. From a newer checkout, `versão` reports the mismatch, which is correct. Tags before v1.2.1 have no `verify`: for those, rely on the version that `rollback-dumpsd` prints at the end and open the home by hand.
+To verify a rollback, check out the tag of the version you went back to and run `dumps verify --to <destination>`. From a newer checkout, `versão` reports the mismatch, which is correct. Releases up to v1.2.0 have no `verify` and no `rollback-dumpsd`: for those, rely on the version that `rollback-dumpsd` prints at the end and open the home by hand.
 
 ## Exit codes
 
@@ -223,6 +250,6 @@ To verify a rollback, check out the tag of the version you went back to and run 
 | 1 | Usage or local setup problem |
 | 3 | The host could not be reached over ssh |
 | 4 | A remote step or a `verify` check failed |
-| 5 | `install-dumpsd` or `rollback-dumpsd` swapped the binary, but its final `version` failed. Run `dumps rollback-dumpsd` or inspect `bin/dumpsd` |
+| 5 | `install-dumpsd` or `rollback-dumpsd` swapped the binary, but its final `version` failed. Inspect `bin/dumpsd` and the service; after `install-dumpsd`, `dumps rollback-dumpsd` goes back |
 
 The full table is in [architecture.md](architecture.md#cli-exit-codes).
