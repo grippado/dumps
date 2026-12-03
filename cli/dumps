@@ -980,7 +980,8 @@ verify_instance() {
   command -v curl >/dev/null || die 1 "curl não encontrado nesta máquina"
   command -v jq >/dev/null || die 1 "jq não encontrado nesta máquina"
   VERIFY_FAILED=0
-  local work got want code ctype expected served
+  VERIFY_UNREACHABLE=0
+  local work got want code ctype expected served vrc=0
   work="$(mktemp -d)"
   VERIFY_WORK="$work"
   trap 'rm -rf "$VERIFY_WORK"' EXIT
@@ -989,16 +990,22 @@ verify_instance() {
   want="$(dumpsd_version)"
   if [[ "$HOST" == "local" && ! -x "$ROOT/bin/dumpsd" ]]; then
     verify_fail versão "dumpsd ausente em $ROOT; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
-  elif got="$(remote "bin/dumpsd version" 2>/dev/null)" && [[ -n "$got" ]]; then
-    if [[ -z "$want" ]]; then
-      verify_ok versão "dumpsd $got (o repo não informa versão para comparar)"
-    elif [[ "$got" == "$want" ]]; then
-      verify_ok versão "dumpsd $got"
-    else
-      verify_fail versão "dumpsd no servidor é $got, o repo tem $want; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
-    fi
   else
-    verify_fail versão "não consegui rodar bin/dumpsd version em $HOST"
+    got="$(remote "bin/dumpsd version" 2>/dev/null)" || vrc=$?
+    if [[ $vrc -eq 255 ]]; then
+      VERIFY_UNREACHABLE=1
+      verify_fail versão "servidor inalcançável ($HOST). Confira o ssh, e o login do túnel se houver"
+    elif [[ $vrc -eq 0 && -n "$got" ]]; then
+      if [[ -z "$want" ]]; then
+        verify_ok versão "binário instalado $got (o repo não informa versão para comparar)"
+      elif [[ "$got" == "$want" ]]; then
+        verify_ok versão "binário instalado $got (não prova qual processo responde por HTTP)"
+      else
+        verify_fail versão "o binário instalado é $got, o repo tem $want; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
+      fi
+    else
+      verify_fail versão "não consegui rodar bin/dumpsd version em $HOST"
+    fi
   fi
 
   code="$(verify_http / "$work/home" "$work/home.h")"
@@ -1034,7 +1041,10 @@ verify_instance() {
 
   rm -rf "$work"
   trap - EXIT
-  [[ $VERIFY_FAILED -eq 0 ]] || die 4 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}"
+  if [[ $VERIFY_FAILED -ne 0 ]]; then
+    [[ $VERIFY_UNREACHABLE -eq 0 ]] || die 3 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}; o servidor não respondeu por ssh"
+    die 4 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}"
+  fi
   echo "instância saudável: ${DEST:-$BASE_URL}"
 }
 
