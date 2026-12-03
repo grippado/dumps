@@ -131,4 +131,4 @@ The server needs `rsync` and `bin/dumpsd`. It does not need Go, Chrome or jq.
 | 3 | Server unreachable |
 | 4 | Remote failure |
 
-`dumpsd apply` also uses 5 (action applied, but home and listing were not regenerated; run `dumps regen`) and 6 (the dump does not exist). The CLI turns both into messages.
+`install-dumpsd` and `rollback-dumpsd` also exit 5 when the binary was swapped but its final `version` failed. `dumpsd apply` uses 5 (action applied, but home and listing were not regenerated; run `dumps regen`) and 6 (the dump does not exist). The CLI turns both into messages.

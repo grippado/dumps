@@ -163,6 +163,7 @@ Uso:
   dumps rm <id>
   dumps regen                        regenera home e listagem a partir dos manifests
   dumps install-dumpsd               compila o dumpsd, instala no servidor e atualiza o serviço
+  dumps rollback-dumpsd              volta ao dumpsd guardado pelo install-dumpsd e reinicia o serviço (sem DUMPS_SERVICE=none)
   dumps serve-local                  serve home e dumps em $LISTEN e o admin em $ADMIN_LISTEN (só com DUMPS_HOST=local)
   dumps config                       mostra a configuração efetiva
   dumps dest list                    lista os destinos registrados: nome, url e host
@@ -181,7 +182,7 @@ Home e listagem são montadas no servidor pelo dumpsd, o único escritor.
 
 Publica em $BASE_URL/<id>/ e mantém a listagem privada em $LIST_URL
 
-Saída: 0 ok · 1 uso ou validação · 2 caminho bloqueado · 3 servidor inalcançável · 4 falha remota
+Saída: 0 ok · 1 uso ou validação · 2 caminho bloqueado · 3 servidor inalcançável · 4 falha remota · 5 binário trocado, mas o version final falhou (install-dumpsd, rollback-dumpsd)
 
 Configuração: $DUMPS_CONFIG (linhas DUMPS_*=valor; variável de ambiente vence).
 Veja examples/config e docs/configuration.md.
@@ -269,7 +270,7 @@ dumpsd_version() {
   fi
   [[ -n "$h" ]] || return 0
   if [[ -n "$(git -C "$REPO_ROOT" status --porcelain -- server 2>/dev/null)" ]]; then
-    h="$h-dirty"
+    h="$h-dirty.$( { git -C "$REPO_ROOT" diff HEAD -- server; git -C "$REPO_ROOT" ls-files -z -o --exclude-standard -- server | (cd "$REPO_ROOT" && xargs -0 cat 2>/dev/null); } | cksum | cut -d' ' -f1)"
   fi
   echo "$h"
 }
@@ -319,7 +320,7 @@ install_dumpsd() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps install-dumpsd"
   command -v go >/dev/null || die 1 "go não encontrado nesta máquina"
   preflight_ssh
-  local out version target
+  local out version target rc=0
   out="$(mktemp -d)"
   version="$(dumpsd_version)"
   [[ -n "$version" ]] || version="dev"
@@ -328,12 +329,92 @@ install_dumpsd() {
   remote "mkdir -p bin dumps dumps-meta dumps-staging" || { rm -rf "$out"; die 4 "falha ao preparar $ROOT no servidor"; }
   push "$out/dumpsd" "bin/.dumpsd.tmp" || { rm -rf "$out"; die 4 "falha ao enviar o dumpsd"; }
   rm -rf "$out"
-  remote "chmod 755 bin/.dumpsd.tmp && bin/.dumpsd.tmp version >/dev/null && mv bin/.dumpsd.tmp bin/dumpsd && bin/dumpsd version" || {
+  remote "
+    chmod 755 bin/.dumpsd.tmp && new=\$(bin/.dumpsd.tmp version) || exit 4
+    new=\$(printf %s \"\$new\" | tr -cd 'A-Za-z0-9._-')
+    cur=
+    if [ -x bin/dumpsd ]; then
+      cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
+      [ -n \"\$cur\" ] || echo 'aviso: o dumpsd instalado não respondeu a version; sem cópia dele' >&2
+    fi
+    if [ -n \"\$cur\" ] && [ \"\$cur\" != \"\$new\" ]; then
+      if cp -p bin/dumpsd bin/.dumpsd.keep.tmp && mv bin/.dumpsd.keep.tmp bin/dumpsd.\$cur; then
+        for f in bin/dumpsd.*; do
+          [ -f \"\$f\" ] || continue
+          [ \"\$f\" = bin/dumpsd.\$cur ] || rm -f \"\$f\"
+        done
+        echo \"anterior guardado em bin/dumpsd.\$cur\"
+      else
+        rm -f bin/.dumpsd.keep.tmp
+        echo 'aviso: não consegui guardar o dumpsd anterior; seguindo sem cópia' >&2
+      fi
+    fi
+    mv bin/.dumpsd.tmp bin/dumpsd || exit 4
+    bin/dumpsd version || exit 5" || rc=$?
+  if [[ $rc -ne 0 ]]; then
     remote "rm -f bin/.dumpsd.tmp" >/dev/null 2>&1 || true
+    [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+    [[ $rc -ne 5 ]] || die 5 "o dumpsd foi trocado, mas o version do binário novo falhou; para voltar, rode: dumps rollback-dumpsd${DEST:+ --to $DEST}"
     die 4 "o dumpsd novo não rodou no servidor; o anterior continua instalado"
-  }
+  fi
   push_site
   install_service
+}
+
+rollback_dumpsd() {
+  [[ $# -eq 0 ]] || die 1 "uso: dumps rollback-dumpsd"
+  preflight_ssh
+  local rc=0
+  remote "
+    n=0
+    prev=
+    for f in bin/dumpsd.*; do
+      [ -f \"\$f\" ] || continue
+      n=\$((n + 1))
+      prev=\$f
+    done
+    [ \"\$n\" -ge 1 ] || exit 3
+    [ \"\$n\" -eq 1 ] || exit 6
+    ver=\${prev#bin/dumpsd.}
+    cp -p \"\$prev\" bin/.dumpsd.tmp && chmod 755 bin/.dumpsd.tmp && bin/.dumpsd.tmp version >/dev/null || { rm -f bin/.dumpsd.tmp; exit 4; }
+    cur=
+    if [ -x bin/dumpsd ]; then
+      cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
+      [ -n \"\$cur\" ] || echo 'aviso: o dumpsd instalado não respondeu a version; a cópia anterior será consumida sem guardar o atual' >&2
+    fi
+    if [ -n \"\$cur\" ] && [ \"\$cur\" != \"\$ver\" ]; then
+      if cp -p bin/dumpsd bin/.dumpsd.keep.tmp && mv bin/.dumpsd.keep.tmp bin/dumpsd.\$cur; then
+        echo \"atual guardado em bin/dumpsd.\$cur\"
+      else
+        rm -f bin/.dumpsd.keep.tmp
+        echo 'aviso: não consegui guardar o dumpsd atual; seguindo sem cópia' >&2
+      fi
+    fi
+    mv bin/.dumpsd.tmp bin/dumpsd || { rm -f bin/.dumpsd.tmp; exit 4; }
+    [ \"\$prev\" = bin/dumpsd.\$cur ] || rm -f \"\$prev\"
+    bin/dumpsd version || exit 5" || rc=$?
+  [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+  [[ $rc -ne 3 ]] || die 4 "não há dumpsd anterior guardado em $ROOT/bin; ele nasce no próximo install-dumpsd"
+  [[ $rc -ne 6 ]] || die 4 "há mais de uma cópia bin/dumpsd.* em $ROOT/bin; deixe só a que quer restaurar e rode de novo"
+  [[ $rc -ne 5 ]] || die 5 "o dumpsd foi trocado, mas o version do binário restaurado falhou; confira $ROOT/bin/dumpsd e o serviço"
+  [[ $rc -eq 0 ]] || die 4 "falha ao voltar o dumpsd; o instalado continua no lugar"
+  restart_service
+}
+
+restart_service() {
+  case "$SERVICE" in
+    none) echo "DUMPS_SERVICE=none: nenhum serviço para reiniciar"; return 0 ;;
+    termux-runit)
+      remote "
+        d=\$PREFIX/var/service/dumpsd
+        if [ -d \$d/supervise ]; then SVDIR=\$PREFIX/var/service sv restart dumpsd; else echo 'serviço dumpsd não está ligado; para ligar: sv-enable dumpsd'; fi
+      " || die 4 "binário restaurado, mas o serviço dumpsd não reiniciou" ;;
+    systemd-user)
+      remote "systemctl --user restart dumpsd && systemctl --user is-active dumpsd" || die 4 "binário restaurado, mas o serviço systemd não reiniciou" ;;
+    launchd)
+      remote "launchctl kickstart -k gui/\$(id -u)/io.github.grippado.dumpsd" || die 4 "binário restaurado, mas o launchd não reiniciou o dumpsd" ;;
+    *) die 1 "DUMPS_SERVICE precisa ser none, termux-runit, systemd-user ou launchd" ;;
+  esac
 }
 
 push_site() {
@@ -887,6 +968,7 @@ main() {
     rm) remove_dump "$@" ;;
     regen) regen_dump_pages "$@" ;;
     install-dumpsd) install_dumpsd "$@" ;;
+    rollback-dumpsd) rollback_dumpsd "$@" ;;
     serve-local) serve_local "$@" ;;
     config) show_config "$@" ;;
     dest) manage_destinations "$@" ;;
