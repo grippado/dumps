@@ -138,6 +138,7 @@ The agent runs the `dumps` command, so put `cli/dumps` on your `PATH`. More in [
 - [Architecture](docs/architecture.md): components, directory layout, publish flow, exit codes
 - [Configuration](docs/configuration.md): every `DUMPS_*` key, `site.json`, `dumpsd` subcommands
 - [Run it locally](docs/local.md)
+- [Promote a version](docs/promotion.md): local, intermediate host and phone, with the owner's ok and the way back
 - [Agent skill](docs/agent.md): `dump-this`, its recipes and the review flow
 - [Enterprise publishing](docs/enterprise.md): internal domains, access boundaries and skill distribution
 - [Enterprise roadmap proposal](docs/enterprise-roadmap.md): proposed S3-compatible storage and Google Workspace access

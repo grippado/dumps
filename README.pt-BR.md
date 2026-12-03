@@ -140,6 +140,7 @@ O agente executa o comando `dumps`, então ponha `cli/dumps` no seu `PATH`. Mais
 - [Arquitetura](docs/pt-BR/architecture.md): componentes, layout de diretórios, fluxo do publish, códigos de saída
 - [Configuração](docs/pt-BR/configuration.md): todas as chaves `DUMPS_*`, o `site.json` e os subcomandos do `dumpsd`
 - [Modo local](docs/pt-BR/local.md)
+- [Promover uma versão](docs/pt-BR/promotion.md): local, host intermediário e celular, com o ok do dono e o retorno
 - [Skill de agente](docs/pt-BR/agent.md): `dump-this`, as receitas e o fluxo de revisão
 - [Publicação Enterprise](docs/pt-BR/enterprise.md): domínios internos, acesso e distribuição da skill
 - [Proposta de roadmap Enterprise](docs/pt-BR/enterprise-roadmap.md): armazenamento S3-compatible e acesso Google Workspace propostos
