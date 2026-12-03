@@ -117,7 +117,7 @@ Limites:
 - As checagens HTTP rodam da máquina que executa o CLI, sem credenciais e sem seguir redirecionamentos. Um destino atrás de login (Access, Tailscale, SSO) responde redirecionamento ou 401/403 e reprova `home`, `manifesto` e `barra`.
 - A barra só é gravada num publish. Numa instância nova, ou depois de um `install-dumpsd` com barra nova, `barra` reprova (404 ou hash diferente) até o próximo `dumps publish`. Páginas de dumps publicados antes mantêm o `?v=` antigo: não são inspecionadas, então nunca reprovam a checagem.
 - `versão` lê o binário instalado, não o processo em execução: um serviço que não foi reiniciado ainda passa nela, porque nada expõe a versão que o processo em execução serve. Quem mostra o serviço no ar são as checagens HTTP.
-- Com `server/` sujo, a versão é `<hash do último commit em server/>-dirty`, que não identifica o conteúdo. `versão` ainda passa quando o binário instalado também é `-dirty` do mesmo commit, mesmo que tenha sido compilado de outra árvore suja, então não serve de gate nesse estado.
+- Com `server/` sujo, a versão é `<hash do último commit em server/>-dirty.<checksum do conteúdo sujo>`, então `versão` só passa quando o binário instalado foi compilado do mesmo conteúdo sujo.
 
 ## Destinos
 

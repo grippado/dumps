@@ -117,7 +117,7 @@ Limits:
 - The HTTP checks run from the machine that runs the CLI, with no credentials and no redirects. A destination behind a login (Access, Tailscale, SSO) answers a redirect or 401/403 there and fails `home`, `manifesto` and `barra`.
 - The bar is only written on a publish. On a new instance, or after `install-dumpsd` with a new bar, `barra` fails (404 or a different hash) until the next `dumps publish`. Dump pages published earlier keep their old `?v=`: they are not inspected, so they never fail the check.
 - `versão` reads the installed binary, not the running process: a service that was not restarted still passes it, because nothing exposes the version the running process serves. The HTTP checks are what show the service is up.
-- With a dirty `server/`, the version is `<hash of the last commit in server/>-dirty`, which does not identify the content. `versão` still passes when the installed binary is `-dirty` from the same commit, even if it was built from another dirty tree, so it is not a gate in that state.
+- With a dirty `server/`, the version is `<hash of the last commit in server/>-dirty.<checksum of the dirty content>`, so `versão` passes only when the installed binary was built from the same dirty content.
 
 ## Destinations
 
