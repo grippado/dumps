@@ -76,3 +76,11 @@ cli/dumps publish ./page.html
 ```
 
 Thumbnails are rendered on the publishing machine, not on the Mac server.
+
+After an update, check the instance (version, home, PWA manifest and bar):
+
+```bash
+cli/dumps verify
+```
+
+See [Verify an instance](../configuration.md#verify-an-instance).

@@ -54,7 +54,7 @@ cli/dumps config
 
 Os valores que vão para o serviço (a raiz resolvida, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD` e cada login de `DUMPS_TAILSCALE_ALLOW`) só podem ter letras, números e `: / . _ @ -`. Espaços, aspas e qualquer outro caractere fazem o `install-dumpsd` parar.
 
-O CLI depende de `bash`, `jq`, `rsync`, `python3` e `ssh` (para hosts remotos). O `go` é necessário para o `install-dumpsd`.
+O CLI depende de `bash`, `curl`, `jq`, `rsync`, `python3` e `ssh` (para hosts remotos). O `go` é necessário para o `install-dumpsd`.
 
 ### Comandos do CLI
 
@@ -69,6 +69,7 @@ dumps regen
 dumps install-dumpsd
 dumps serve-local
 dumps config
+dumps verify
 dumps install-agent [claude|codex|all]
 dumps dest list | add <nome> ... | rm <nome>
 ```
@@ -85,6 +86,7 @@ dumps dest list | add <nome> ... | rm <nome>
 | `rollback-dumpsd` | Volta à cópia guardada pelo `install-dumpsd` e reinicia o serviço (com `DUMPS_SERVICE=none` não há o que reiniciar). Só reinicia: não reescreve a unit nem o plist. O binário substituído é guardado do mesmo jeito, então rodar de novo avança. Termina com saída 4 se ainda não há cópia ou se há mais de uma `bin/dumpsd.*` (deixe só a que quer restaurar), e com saída 5 se o binário foi trocado mas o `version` final falhou. Imprime a versão ativa no fim. |
 | `serve-local` | Serve os dumps em `DUMPS_LISTEN` e o admin em `DUMPS_ADMIN_LISTEN`. Só com `DUMPS_HOST=local`. Veja [local.md](local.md) |
 | `config` | Mostra a configuração efetiva: arquivo de config, host, raiz, URLs, serviço, alvo, auth, listeners, origem do admin, site, caminhos bloqueados, autores, máquina e GA |
+| `verify` | Confere uma instância no ar e sai com código diferente de zero se alguma checagem falhar. Veja [Verificar uma instância](#verificar-uma-instância) |
 | `dest` | Registra destinos de publicação com nome. Veja [Destinos](#destinos) |
 | `install-agent` | Cria os symlinks da skill `dump-this` e do comando `/dump-this` para Claude Code, Codex ou os dois (padrão `all`). Veja [agent.md](agent.md) |
 
@@ -96,6 +98,26 @@ Notas sobre o `publish`:
 - Ids casam com `^[a-z0-9][a-z0-9-]{0,62}$`.
 
 Os códigos de saída estão em [architecture.md](architecture.md#códigos-de-saída-do-cli).
+
+### Verificar uma instância
+
+`dumps verify [--to <nome>]` serve de gate para um roteiro de promoção. Roda quatro checagens no destino e imprime uma linha por checagem, `ok` na saída padrão e `falhou` no erro padrão:
+
+| Checagem | Passa quando |
+|----------|--------------|
+| `versão` | o binário instalado: `bin/dumpsd version` no servidor (por ssh, ou em `$DUMPS_ROOT` num host local) é igual à versão deste repositório, a mesma que o `install-dumpsd` grava |
+| `home` | `$DUMPS_URL/` responde 200 |
+| `manifesto` | `$DUMPS_URL/manifest.webmanifest` responde 200 com `application/manifest+json` e corpo JSON de objeto |
+| `barra` | `$DUMPS_URL/_/dumps-bar.js` tem o mesmo conteúdo da barra que este CLI monta a partir de `web/dumps-bar.js` (mais o snippet do GA4 se `DUMPS_GA_ID` estiver definido), comparado pelo mesmo hash de 10 caracteres que vira o `?v=` |
+
+Sai com 0 se todas passam, com 3 se o servidor não respondeu por ssh e com 4 se qualquer outra falha, depois de rodar todas. Um problema na configuração local (sem `curl` ou `jq`, `DUMPS_GA_ID` inválido) sai com 1 antes de rodar qualquer checagem.
+
+Limites:
+
+- As checagens HTTP rodam da máquina que executa o CLI, sem credenciais e sem seguir redirecionamentos. Um destino atrás de login (Access, Tailscale, SSO) responde redirecionamento ou 401/403 e reprova `home`, `manifesto` e `barra`.
+- A barra só é gravada num publish. Numa instância nova, ou depois de um `install-dumpsd` com barra nova, `barra` reprova (404 ou hash diferente) até o próximo `dumps publish`. Páginas de dumps publicados antes mantêm o `?v=` antigo: não são inspecionadas, então nunca reprovam a checagem.
+- `versão` lê o binário instalado, não o processo em execução: um serviço que não foi reiniciado ainda passa nela, porque nada expõe a versão que o processo em execução serve. Quem mostra o serviço no ar são as checagens HTTP.
+- Com `server/` sujo, a versão é `<hash do último commit em server/>-dirty.<checksum do conteúdo sujo>`, então `versão` só passa quando o binário instalado foi compilado do mesmo conteúdo sujo.
 
 ## Destinos
 

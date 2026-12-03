@@ -166,6 +166,7 @@ Uso:
   dumps rollback-dumpsd              volta ao dumpsd guardado pelo install-dumpsd e reinicia o serviço (sem DUMPS_SERVICE=none)
   dumps serve-local                  serve home e dumps em $LISTEN e o admin em $ADMIN_LISTEN (só com DUMPS_HOST=local)
   dumps config                       mostra a configuração efetiva
+  dumps verify                       confere uma instância no ar: versão do dumpsd, home, manifesto do PWA e barra
   dumps dest list                    lista os destinos registrados: nome, url e host
   dumps dest add <nome> --config <arquivo>           registra um destino a partir de um arquivo de config
   dumps dest add <nome> --url <url> --host <ssh|local> [--root <dir>]  (local exige --root)
@@ -950,6 +951,103 @@ regen_dump_pages() {
   echo "home e listagem regeneradas"
 }
 
+verify_fail() {
+  VERIFY_FAILED=$((VERIFY_FAILED + 1))
+  echo "falhou  $1: $2" >&2
+}
+
+verify_ok() {
+  echo "ok      $1: $2"
+}
+
+verify_http() {
+  local path="$1" body="$2" headers="$3" code
+  code="$(curl -sS --max-time 15 -o "$body" -D "$headers" -w '%{http_code}' "$BASE_URL$path" 2>/dev/null || true)"
+  echo "${code:-000}"
+}
+
+verify_status() {
+  if [[ "$1" == "000" ]]; then
+    echo "sem resposta (conexão, DNS, TLS ou timeout de 15s)"
+  else
+    echo "respondeu $1"
+  fi
+}
+
+verify_instance() {
+  [[ $# -eq 0 ]] || die 1 "uso: dumps verify"
+  require_url
+  command -v curl >/dev/null || die 1 "curl não encontrado nesta máquina"
+  command -v jq >/dev/null || die 1 "jq não encontrado nesta máquina"
+  VERIFY_FAILED=0
+  VERIFY_UNREACHABLE=0
+  local work got want code ctype expected served vrc=0
+  work="$(mktemp -d)"
+  VERIFY_WORK="$work"
+  trap 'rm -rf "$VERIFY_WORK"' EXIT
+  expected="$(build_bar "$work/bar.expected")"
+
+  want="$(dumpsd_version)"
+  if [[ "$HOST" == "local" && ! -x "$ROOT/bin/dumpsd" ]]; then
+    verify_fail versão "dumpsd ausente em $ROOT; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
+  else
+    got="$(remote "bin/dumpsd version" 2>/dev/null)" || vrc=$?
+    if [[ $vrc -eq 255 ]]; then
+      VERIFY_UNREACHABLE=1
+      verify_fail versão "servidor inalcançável ($HOST). Confira o ssh, e o login do túnel se houver"
+    elif [[ $vrc -eq 0 && -n "$got" ]]; then
+      if [[ -z "$want" ]]; then
+        verify_ok versão "binário instalado $got (o repo não informa versão para comparar)"
+      elif [[ "$got" == "$want" ]]; then
+        verify_ok versão "binário instalado $got (não prova qual processo responde por HTTP)"
+      else
+        verify_fail versão "o binário instalado é $got, o repo tem $want; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
+      fi
+    else
+      verify_fail versão "não consegui rodar bin/dumpsd version em $HOST"
+    fi
+  fi
+
+  code="$(verify_http / "$work/home" "$work/home.h")"
+  if [[ "$code" == "200" ]]; then
+    verify_ok home "$BASE_URL/ respondeu 200"
+  else
+    verify_fail home "$BASE_URL/ $(verify_status "$code"), esperado 200"
+  fi
+
+  code="$(verify_http /manifest.webmanifest "$work/pwa" "$work/pwa.h")"
+  ctype="$(tr -d '\r' <"$work/pwa.h" 2>/dev/null | awk -F': ' 'tolower($1) == "content-type" { print tolower($2) }' | tail -n 1 || true)"
+  if [[ "$code" != "200" ]]; then
+    verify_fail manifesto "$BASE_URL/manifest.webmanifest $(verify_status "$code"), esperado 200"
+  elif [[ "$ctype" != application/manifest+json* ]]; then
+    verify_fail manifesto "content-type é '${ctype:-ausente}', esperado application/manifest+json"
+  elif ! jq -e 'type == "object"' "$work/pwa" >/dev/null 2>&1; then
+    verify_fail manifesto "o corpo não é um JSON de objeto"
+  else
+    verify_ok manifesto "$BASE_URL/manifest.webmanifest com application/manifest+json"
+  fi
+
+  code="$(verify_http /_/dumps-bar.js "$work/bar" "$work/bar.h")"
+  if [[ "$code" != "200" ]]; then
+    verify_fail barra "$BASE_URL/_/dumps-bar.js $(verify_status "$code"), esperado 200$([[ "$code" != "404" ]] || echo "; a barra só é gravada num publish, rode: dumps publish")"
+  else
+    served="$(shasum -a 256 "$work/bar" | cut -c1-10)"
+    if [[ "$served" == "$expected" ]]; then
+      verify_ok barra "conteúdo igual ao do repo (?v=$served)"
+    else
+      verify_fail barra "a barra servida é ?v=$served, o repo gera ?v=$expected; ela só é regravada num publish, rode: dumps publish"
+    fi
+  fi
+
+  rm -rf "$work"
+  trap - EXIT
+  if [[ $VERIFY_FAILED -ne 0 ]]; then
+    [[ $VERIFY_UNREACHABLE -eq 0 ]] || die 3 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}; o servidor não respondeu por ssh"
+    die 4 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}"
+  fi
+  echo "instância saudável: ${DEST:-$BASE_URL}"
+}
+
 remove_dump() {
   [[ $# -eq 1 ]] || die 1 "uso: dumps rm <id>"
   dumpsd_apply delete "$1" "removido"
@@ -971,6 +1069,7 @@ main() {
     rollback-dumpsd) rollback_dumpsd "$@" ;;
     serve-local) serve_local "$@" ;;
     config) show_config "$@" ;;
+    verify) verify_instance "$@" ;;
     dest) manage_destinations "$@" ;;
     install-agent) install_agent "$@" ;;
     -h|--help|help) usage ;;

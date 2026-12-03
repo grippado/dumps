@@ -141,3 +141,11 @@ cli/dumps publish ./pagina.html
 ```
 
 As miniaturas são geradas no seu notebook, então o celular só guarda e serve os arquivos.
+
+Depois de uma atualização, confira a instância (versão, home, manifesto do PWA e barra):
+
+```bash
+cli/dumps verify
+```
+
+Veja [Verificar uma instância](../configuration.md#verificar-uma-instância).

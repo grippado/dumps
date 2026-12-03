@@ -54,7 +54,7 @@ cli/dumps config
 
 The values that go into the service (the resolved root, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD` and each login in `DUMPS_TAILSCALE_ALLOW`) may only contain letters, digits and `: / . _ @ -`. Spaces, quotes and any other character make `install-dumpsd` stop.
 
-The CLI needs `bash`, `jq`, `rsync`, `python3` and `ssh` (for remote hosts). `go` is needed for `install-dumpsd`.
+The CLI needs `bash`, `curl`, `jq`, `rsync`, `python3` and `ssh` (for remote hosts). `go` is needed for `install-dumpsd`.
 
 ### CLI commands
 
@@ -69,6 +69,7 @@ dumps regen
 dumps install-dumpsd
 dumps serve-local
 dumps config
+dumps verify
 dumps install-agent [claude|codex|all]
 dumps dest list | add <name> ... | rm <name>
 ```
@@ -85,6 +86,7 @@ dumps dest list | add <name> ... | rm <name>
 | `rollback-dumpsd` | Puts back the copy kept by `install-dumpsd` and restarts the service (with `DUMPS_SERVICE=none` there is nothing to restart). It only restarts: it does not rewrite the unit or plist. The binary it replaces is kept the same way, so running it again goes forward. Exits 4 if there is no copy yet or if there is more than one `bin/dumpsd.*` (keep only the one to restore), and 5 if the binary was swapped but its final `version` failed. Prints the active version at the end. |
 | `serve-local` | Serves the dumps on `DUMPS_LISTEN` and the admin on `DUMPS_ADMIN_LISTEN`. Only with `DUMPS_HOST=local`. See [local.md](local.md) |
 | `config` | Prints the effective configuration: config file, host, root, URLs, service, target, auth, listeners, admin origin, site, blocked paths, authors, machine and GA |
+| `verify` | Checks a running instance and exits non-zero if any check fails. See [Verify an instance](#verify-an-instance) |
 | `dest` | Registers named publishing destinations. See [Destinations](#destinations) |
 | `install-agent` | Symlinks the `dump-this` skill and the `/dump-this` command for Claude Code, Codex or both (default `all`). See [agent.md](agent.md) |
 
@@ -96,6 +98,26 @@ Notes on `publish`:
 - Ids match `^[a-z0-9][a-z0-9-]{0,62}$`.
 
 Exit codes are in [architecture.md](architecture.md#cli-exit-codes).
+
+### Verify an instance
+
+`dumps verify [--to <name>]` is a gate for a promotion script. It runs four checks against the destination and prints one line per check, `ok` on stdout and `falhou` on stderr:
+
+| Check | Passes when |
+|-------|-------------|
+| `versão` | the installed binary: `bin/dumpsd version` on the server (over ssh, or in `$DUMPS_ROOT` for a local host) equals the version of this repo, the same one `install-dumpsd` stamps |
+| `home` | `$DUMPS_URL/` answers 200 |
+| `manifesto` | `$DUMPS_URL/manifest.webmanifest` answers 200 with `application/manifest+json` and a JSON object body |
+| `barra` | `$DUMPS_URL/_/dumps-bar.js` has the same content as the bar this CLI builds from `web/dumps-bar.js` (plus the GA4 snippet when `DUMPS_GA_ID` is set), compared by the same 10-character hash that becomes `?v=` |
+
+It exits 0 when all pass, 3 when the server could not be reached over ssh, and 4 when any other check fails, after running every check. A problem in the local setup (no `curl` or `jq`, an invalid `DUMPS_GA_ID`) exits 1 before any check runs.
+
+Limits:
+
+- The HTTP checks run from the machine that runs the CLI, with no credentials and no redirects. A destination behind a login (Access, Tailscale, SSO) answers a redirect or 401/403 there and fails `home`, `manifesto` and `barra`.
+- The bar is only written on a publish. On a new instance, or after `install-dumpsd` with a new bar, `barra` fails (404 or a different hash) until the next `dumps publish`. Dump pages published earlier keep their old `?v=`: they are not inspected, so they never fail the check.
+- `versão` reads the installed binary, not the running process: a service that was not restarted still passes it, because nothing exposes the version the running process serves. The HTTP checks are what show the service is up.
+- With a dirty `server/`, the version is `<hash of the last commit in server/>-dirty.<checksum of the dirty content>`, so `versão` passes only when the installed binary was built from the same dirty content.
 
 ## Destinations
 
