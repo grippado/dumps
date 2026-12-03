@@ -66,7 +66,7 @@ export DUMPS_CONFIG=<dir>/config
 dumps config
 ```
 
-4. Compile e instale o `dumpsd` na raiz isolada. Ele roda os testes de Go antes. A última linha impressa é a versão instalada.
+4. Compile e instale o `dumpsd` na raiz isolada. Ele roda os testes de Go antes. Ele imprime a versão instalada.
 
 ```bash
 dumps install-dumpsd
@@ -213,7 +213,7 @@ O que esperar:
 - Sai com 5 quando o binário foi trocado, mas o `version` final falhou. Confira o `bin/dumpsd` e o serviço.
 - Um segundo `install-dumpsd` substitui a cópia, então volte atrás antes de instalar de novo.
 
-Para verificar um retorno, faça checkout da tag da versão a que você voltou e rode `dumps verify --to <destino>`. A partir de um checkout mais novo, `versão` aponta a diferença, e isso está certo.
+Para verificar um retorno, faça checkout da tag da versão a que você voltou e rode `dumps verify --to <destino>`. A partir de um checkout mais novo, `versão` aponta a diferença, e isso está certo. As tags anteriores à v1.2.1 não têm `verify`: nesse caso, confie na versão que o `rollback-dumpsd` imprime no fim e abra a home à mão.
 
 ## Códigos de saída
 

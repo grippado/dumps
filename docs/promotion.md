@@ -66,7 +66,7 @@ export DUMPS_CONFIG=<dir>/config
 dumps config
 ```
 
-4. Build and install `dumpsd` into the isolated root. It runs the Go tests first. The last line printed is the installed version.
+4. Build and install `dumpsd` into the isolated root. It runs the Go tests first. It prints the installed version.
 
 ```bash
 dumps install-dumpsd
@@ -213,7 +213,7 @@ What to expect:
 - It exits 5 when the binary was swapped but its final `version` failed. Check `bin/dumpsd` and the service.
 - A second `install-dumpsd` replaces the copy, so roll back before installing again.
 
-To verify a rollback, check out the tag of the version you went back to and run `dumps verify --to <destination>`. From a newer checkout, `versão` reports the mismatch, which is correct.
+To verify a rollback, check out the tag of the version you went back to and run `dumps verify --to <destination>`. From a newer checkout, `versão` reports the mismatch, which is correct. Tags before v1.2.1 have no `verify`: for those, rely on the version that `rollback-dumpsd` prints at the end and open the home by hand.
 
 ## Exit codes
 
