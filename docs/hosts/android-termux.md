@@ -149,3 +149,5 @@ cli/dumps verify
 ```
 
 See [Verify an instance](../configuration.md#verify-an-instance).
+
+To take a new version from your machine to this host in order (local, intermediate host, phone) and to go back, see [Promote a version](../promotion.md).

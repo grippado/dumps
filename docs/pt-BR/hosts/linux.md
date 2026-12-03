@@ -122,3 +122,5 @@ cli/dumps verify
 ```
 
 Veja [Verificar uma instância](../configuration.md#verificar-uma-instância).
+
+Para levar uma versão nova da sua máquina até este host, em ordem (local, host intermediário, celular), e para voltar atrás, veja [Promover uma versão](../promotion.md).
