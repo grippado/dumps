@@ -196,7 +196,7 @@ header @manifest Content-Type application/manifest+json
 sudo systemctl reload caddy
 ```
 
-   On the phone, where Caddy is a runit service:
+   On the phone, where Caddy is a runit service (use the name it was registered with; `SVDIR=$PREFIX/var/service sv status` lists the services):
 
 ```bash
 SVDIR=$PREFIX/var/service sv restart caddy
