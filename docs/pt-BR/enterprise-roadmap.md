@@ -1,6 +1,7 @@
 # Proposta de roadmap Enterprise: object storage e Google Workspace
 
 **Status:** proposta. O dumps ainda não implementa backend S3 nem login Google nativo.
+O [threat model do piloto de organização](threat-model-org-pilot.md) lista as ameaças e o trabalho de preparação para uma implantação em Kubernetes.
 
 Esta proposta amplia o fluxo Enterprise auto-hospedado com armazenamento de objetos e controle de
 acesso pela organização. As duas capacidades podem ser entregues de forma independente.
