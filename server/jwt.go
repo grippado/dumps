@@ -39,7 +39,8 @@ type accessVerifier struct {
 }
 
 type accessClaims struct {
-	Email string `json:"email"`
+	Email      string `json:"email"`
+	CommonName string `json:"common_name"`
 }
 
 func newAccessVerifier(team, aud string) *accessVerifier {
@@ -100,11 +101,12 @@ func (v *accessVerifier) verify(token string) (accessClaims, error) {
 		return out, errors.New("claims inválidas")
 	}
 	var claims struct {
-		Iss   string          `json:"iss"`
-		Aud   json.RawMessage `json:"aud"`
-		Exp   *float64        `json:"exp"`
-		Nbf   *float64        `json:"nbf"`
-		Email string          `json:"email"`
+		Iss        string          `json:"iss"`
+		Aud        json.RawMessage `json:"aud"`
+		Exp        *float64        `json:"exp"`
+		Nbf        *float64        `json:"nbf"`
+		Email      string          `json:"email"`
+		CommonName string          `json:"common_name"`
 	}
 	if err := json.Unmarshal(cb, &claims); err != nil {
 		return out, errors.New("claims inválidas")
@@ -123,6 +125,7 @@ func (v *accessVerifier) verify(token string) (accessClaims, error) {
 		return out, errors.New("token ainda não vale")
 	}
 	out.Email = claims.Email
+	out.CommonName = claims.CommonName
 	return out, nil
 }
 

@@ -46,7 +46,13 @@ func activate(root, baseURL string, ga bool, id string) error {
 		return err
 	}
 	defer unlock()
+	return activateLocked(root, baseURL, ga, id)
+}
 
+func activateLocked(root, baseURL string, ga bool, id string) error {
+	if !idRe.MatchString(id) {
+		return fmt.Errorf("id inválido: %s", id)
+	}
 	j := func(parts ...string) string { return filepath.Join(append([]string{root}, parts...)...) }
 	st := j("dumps-staging", id)
 	content := j("dumps", id)
