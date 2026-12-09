@@ -13,6 +13,7 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 | `dumpsd serve` refuses any non-loopback `--listen` | An ingress and kubelet probes cannot reach a pod's loopback |
 | State is a directory with `flock` | A persistent volume, one writer |
 | Readers are public unless an upstream gate exists | Every route, readers included, must sit behind the gate |
+| The proxy serves the files and `dumpsd serve` answers only `/_dumps/api/*` and `/healthz` | A pod needs a process that serves `dumps/` too. `--static` exists but is allowed only with `--auth none`. Section 7 proposes that the enterprise build serves the artifacts itself, which departs from [security.md](security.md) and [architecture.md](architecture.md); those pages must be updated when it lands |
 
 ## Assets
 
@@ -30,14 +31,14 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 | A route reaches `dumpsd` without passing the gate (second ingress, `NodePort`, a `Service` exposed by mistake) | One ingress rule covers the whole artifact host. A `NetworkPolicy` lets only the ingress controller reach the pod. Test with an unauthenticated `curl` against every host and expect a redirect to login or `401` | Required |
 | A Google account outside the organization signs in | The gate restricts by the verified hosted domain (`hd`) claim, never by email suffix | Required |
 | `--hidden` is read as privacy | Keep the existing rule: `--hidden` is not a boundary. The gate is | Document |
-| Readers of one team read another team's dumps | Not solved by SSO: all dumps share one origin ([security.md](security.md)). One instance per trust group | Accept for the pilot, one trust group |
+| Readers of one team read another team's dumps | Not solved by SSO: all dumps share one origin ([security.md](security.md)). One instance per trust group | Accept for the pilot, one trust group. Section 7 (per-dump access on every read) supersedes this row once it exists |
 
 ### 2. Admin API (`/_dumps/api/*`)
 
 | Threat | Mitigation | Decision |
 |--------|------------|----------|
 | Any pod in the cluster calls the API and sets `Origin` itself | `NetworkPolicy` so only the ingress reaches the pod, plus `dumpsd` verifying the caller itself, not trusting the network | Required |
-| `dumpsd` only verifies a Cloudflare Access JWT, so behind another gate it would verify nothing | New auth mode that verifies a signed OIDC or IAP style JWT: signature, `iss`, `aud`, `exp`, `nbf`, and `hd` for Workspace. Fail closed, as the Access mode does | Required, new mode |
+| `dumpsd` only verifies a signed token in the Cloudflare Access mode, so behind another gate it would verify nothing | New auth mode that verifies a signed OIDC or IAP style JWT: signature, `iss`, `aud`, `exp`, `nbf`, and `hd` for Workspace. Fail closed, as the Access mode does | Required, new mode |
 | Any signed-in employee can archive or delete any dump | Separate roles: reader, publisher, admin. Authorization from a group or an allowlist, because a successful Google login is not authorization | Required |
 
 ### 3. Publish path without ssh
@@ -46,7 +47,7 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 |--------|------------|----------|
 | A shell into the pod or `kubectl cp` becomes the publish route | Do not use them. Add a publish endpoint on `dumpsd` that takes a bundle over HTTPS and runs the same `prepare` and `activate` code | Required |
 | Long-lived shared credential leaks from agent configuration | Prefer a short-lived token tied to the user's Google identity. A service credential only for automation, scoped to publishing, rotated, never in a repository | Required |
-| Oversized or malformed bundle, path traversal | Reuse the id rules, symlink and path checks of `prepare` and `activate`. Add a size cap and a request timeout. Reject anything outside the id folder | Required |
+| Oversized or malformed bundle, path traversal | Reuse the id rules of `activate` and rebuild in `dumpsd` the folder checks that live only in the bash CLI today (symlinks resolving inside the folder, blocked paths, `.git` and `.DS_Store` exclusions), because a bundle endpoint bypasses the CLI. Add a size cap and a request timeout. Reject anything outside the id folder | Required |
 | Nobody knows who published | Record the authenticated publisher in the manifest and log each publish and delete | Required |
 | A publisher overwrites someone else's dump | Decide ownership: only the original publisher or an admin may republish an id | Open |
 
@@ -64,7 +65,7 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 |--------|------------|----------|
 | Two replicas, or an overlapping rolling update, run two writers on one volume | One replica, `Recreate` update strategy, `ReadWriteOnce` volume. `flock` protects one node, not a shared network filesystem | Required |
 | Loss of the volume | Scheduled volume snapshots and a restore test. Out of scope: S3 backend | Required |
-| Loopback-only bind blocks the ingress and probes | Choose one: a sidecar proxy in the pod that listens on the pod IP and forwards to loopback, or an explicit opt-in flag for a non-loopback bind that is only valid with an identity-verifying auth mode | Open |
+| Loopback-only bind blocks the ingress and probes | Choose one: a sidecar proxy in the pod that listens on the pod IP and forwards to loopback (every request then arrives as loopback, so the `none` and `tailscale` modes would accept anything the sidecar forwards: it is only valid with an identity-verifying auth mode), or an explicit opt-in flag for a non-loopback bind that is only valid with an identity-verifying auth mode | Open |
 | The container image carries more than needed | Build from a tagged release, pin by digest, run as non-root with a read-only root filesystem, writable only on the volume. `dumpsd` is stdlib only and `CGO_ENABLED=0` | Required |
 
 ### 6. The `dump-this` agent
@@ -81,7 +82,7 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 |--------|------------|----------|
 | A dump is readable by someone it was not shared with | In the enterprise build `dumpsd` serves the artifacts itself and checks the caller against the dump's access list on every read. The list lives in the manifest. A new dump is private to its owner and can be opened to named people, Google Workspace groups or the whole organization | Decided |
 | A gateway rule outside the repo drifts from the real access list | Do not enforce per dump at the gateway: the gateway only proves identity, `dumpsd` decides | Decided |
-| Per-user sharing defaults, roles, MCP tokens and the audit log need storage that files do not give | A storage interface with two implementations: SQLite with a pure Go driver on the volume for the pilot, and PostgreSQL later. SQL stays portable and migrations are versioned. The database is part of the enterprise build only (build tag), so the core `dumpsd` stays standard library only and `CGO_ENABLED=0` | Decided |
+| Per-user sharing defaults, roles, MCP tokens and the audit log need storage that files do not give | A storage interface with two implementations: SQLite with a pure Go driver on the volume for the pilot, and PostgreSQL later. SQL stays portable and migrations are versioned. The database is part of the enterprise build only (build tag), so the core `dumpsd` stays standard library only and `CGO_ENABLED=0`. The driver adds a `require` and `go.sum`, so the enterprise build is a separate module or CONTRIBUTING gets an explicit exception | Decided |
 | A stolen MCP or API token | Store only a hash, short lifetime, bound to the Google identity, revocable, scoped to publish and list the caller's own dumps | Required |
 | Usage data becomes surveillance of employees | One server-side event stream with no content: action, actor, dump id, source, harness, size, result. Reports are aggregate by default. Only the dump's owner sees who read it. Only admins see identity, and only for privileged actions in the audit log. Define retention before the pilot | Decided |
 
@@ -106,7 +107,7 @@ Items 1 to 6 come from the surfaces above and 7 to 10 from the access, storage a
 - Who may publish: everyone in the domain or a group (the access categories decide, but the default role is open).
 - Who may overwrite an existing id.
 - Sidecar or opt-in bind for the listener.
-- Whether one trust group per instance is enough for the pilot.
+- Whether one trust group per instance is enough until per-dump access lands.
 
 ## Not covered
 
