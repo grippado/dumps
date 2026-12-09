@@ -50,14 +50,18 @@ func activate(root, baseURL string, ga bool, id string) error {
 }
 
 func activateLocked(root, baseURL string, ga bool, id string) error {
+	return activateStaged(root, baseURL, ga, id, id)
+}
+
+func activateStaged(root, baseURL string, ga bool, id, stage string) error {
 	if !idRe.MatchString(id) {
 		return fmt.Errorf("id inválido: %s", id)
 	}
 	j := func(parts ...string) string { return filepath.Join(append([]string{root}, parts...)...) }
-	st := j("dumps-staging", id)
+	st := j("dumps-staging", stage)
 	content := j("dumps", id)
 	meta := j("dumps-meta", id+".json")
-	metaTmp := j("dumps-meta", "."+id+".json.tmp")
+	metaTmp := j("dumps-meta", "."+stage+".json.tmp")
 	bar := j("dumps", "_", "dumps-bar.js")
 	thumb := j("dumps", "_", "thumbs", id+".jpg")
 	barTmp, thumbTmp := st+".bar.tmp", st+".thumb.tmp"

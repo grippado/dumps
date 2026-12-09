@@ -48,6 +48,11 @@ valid_url() {
   [[ "$1" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]
 }
 
+secure_origin() {
+  valid_url "$1" || return 1
+  [[ "$1" == https://* || "$1" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]]
+}
+
 destination_problem() {
   local file="$1" host root
   host="$(config_value "$file" DUMPS_HOST)"
@@ -57,7 +62,7 @@ destination_problem() {
   url="$(config_value "$file" DUMPS_URL)"
   valid_url "${url%/}" || { echo "precisa de DUMPS_URL no formato http(s)://host[:porta]"; return 0; }
   if [[ "$transport" == https ]]; then
-    valid_url "$(config_value "$file" DUMPS_ADMIN_ORIGIN)" || { echo "usa DUMPS_TRANSPORT=https e precisa de DUMPS_ADMIN_ORIGIN no formato http(s)://host[:porta]"; return 0; }
+    secure_origin "$(config_value "$file" DUMPS_ADMIN_ORIGIN)" || { echo "usa DUMPS_TRANSPORT=https e precisa de DUMPS_ADMIN_ORIGIN em https://host[:porta] (http só em localhost ou 127.0.0.1)"; return 0; }
     [[ -n "$(config_value "$file" DUMPS_HTTPS_HEADERS_FILE)" ]] || { echo "usa DUMPS_TRANSPORT=https e precisa de DUMPS_HTTPS_HEADERS_FILE"; return 0; }
     return 0
   fi
@@ -110,7 +115,7 @@ use_destination() {
   blocked="$env_blocked:$base_blocked:$own_blocked"
   unset DUMPS_HOST DUMPS_ROOT DUMPS_URL DUMPS_LIST_URL DUMPS_SITE DUMPS_GA_ID DUMPS_SERVICE DUMPS_TARGET \
     DUMPS_AUTH DUMPS_LISTEN DUMPS_ADMIN_LISTEN DUMPS_ADMIN_ORIGIN DUMPS_ACCESS_TEAM DUMPS_ACCESS_AUD DUMPS_TAILSCALE_ALLOW \
-    DUMPS_TRANSPORT DUMPS_HTTPS_HEADERS_FILE
+    DUMPS_TRANSPORT DUMPS_HTTPS_HEADERS_FILE DUMPS_PUBLISH
   DUMPS_CONFIG="$file"
   unset DUMPS_BLOCKED_PATHS
   [[ "$blocked" == "::" ]] || export DUMPS_BLOCKED_PATHS="$blocked"
@@ -164,6 +169,12 @@ HEADERS_FILE="${DUMPS_HTTPS_HEADERS_FILE:-}"
 case "$TRANSPORT" in
   ssh|https) ;;
   *) echo "erro: DUMPS_TRANSPORT precisa ser ssh ou https: '$TRANSPORT'" >&2; exit 1 ;;
+esac
+[[ "$TRANSPORT" != https || -n "${DUMPS_LIST_URL:-}" ]] || LIST_URL="$ADMIN_ORIGIN/_dumps/"
+PUBLISH_FLAG="${DUMPS_PUBLISH:-off}"
+case "$PUBLISH_FLAG" in
+  on|off) ;;
+  *) echo "erro: DUMPS_PUBLISH precisa ser on ou off: '$PUBLISH_FLAG'" >&2; exit 1 ;;
 esac
 
 usage() {
@@ -468,6 +479,7 @@ serve_args() {
   safe_arg DUMPS_URL "$BASE_URL"
   safe_arg DUMPS_ADMIN_ORIGIN "$ADMIN_ORIGIN"
   args="serve --listen $LISTEN --base-url $BASE_URL --origin $ADMIN_ORIGIN --root $abs --auth $AUTH"
+  [[ "$PUBLISH_FLAG" != on ]] || args="$args --publish"
   case "$AUTH" in
     access)
       [[ -n "${DUMPS_ACCESS_TEAM:-}" && -n "${DUMPS_ACCESS_AUD:-}" ]] || die 1 "DUMPS_AUTH=access exige DUMPS_ACCESS_TEAM e DUMPS_ACCESS_AUD"
@@ -540,7 +552,9 @@ serve_local() {
   remote "$(dumpsd_render_cmd)" >/dev/null || die 4 "falha ao montar home e listagem"
   local admin_origin="${ADMIN_ORIGIN:-http://localhost:${ADMIN_LISTEN##*:}}"
   echo "dumps local em $BASE_URL/ e admin em $admin_origin/_dumps/ (origens separadas). Ctrl-C para sair."
-  exec "$ROOT/bin/dumpsd" serve --listen "$LISTEN" --admin-listen "$ADMIN_LISTEN" --base-url "$BASE_URL" --origin "$admin_origin" --root "$ROOT" --auth none --static
+  local -a extra=()
+  [[ "$PUBLISH_FLAG" != on ]] || extra=(--publish)
+  exec "$ROOT/bin/dumpsd" serve --listen "$LISTEN" --admin-listen "$ADMIN_LISTEN" --base-url "$BASE_URL" --origin "$admin_origin" --root "$ROOT" --auth none --static ${extra[@]+"${extra[@]}"}
 }
 
 link_into() {
@@ -647,11 +661,11 @@ add_destination() {
 
 show_config() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps config"
-  printf '%-22s %s\n' destination "${DEST:-padrão}" config "$DUMPS_CONFIG" host "$HOST" root "$ROOT" url "$BASE_URL" list_url "$LIST_URL" \
+  printf '%-22s %s\n' destination "${DEST:-padrão}" config "$DUMPS_CONFIG" host "$([[ "$TRANSPORT" == https ]] && echo https || echo "$HOST")" root "$ROOT" url "$BASE_URL" list_url "$LIST_URL" \
     service "$SERVICE" target "$(build_target 2>/dev/null || echo "$TARGET")" auth "$AUTH" listen "$LISTEN" admin_listen "$ADMIN_LISTEN" \
     admin_origin "${ADMIN_ORIGIN:-}" site "${DUMPS_SITE:-}" blocked_paths "${DUMPS_BLOCKED_PATHS:-}" \
     authors "$DEFAULT_AUTHORS" machine "$(machine_name)" ga "${GA_ID:-desligado}" \
-    transport "$TRANSPORT" headers_file "${HEADERS_FILE:-}"
+    transport "$TRANSPORT" headers_file "${HEADERS_FILE:-}" publish "$PUBLISH_FLAG"
 }
 
 html_title() {
@@ -927,16 +941,28 @@ require_https_transport() {
   command -v curl >/dev/null || die 1 "curl não encontrado nesta máquina"
   command -v jq >/dev/null || die 1 "jq não encontrado nesta máquina"
   command -v tar >/dev/null || die 1 "tar não encontrado nesta máquina"
-  valid_url "$ADMIN_ORIGIN" || die 1 "DUMPS_ADMIN_ORIGIN ausente ou fora do formato http(s)://host[:porta]: '$ADMIN_ORIGIN'"
+  secure_origin "$ADMIN_ORIGIN" || die 1 "DUMPS_ADMIN_ORIGIN precisa ser https://host[:porta] (http só em localhost ou 127.0.0.1): '$ADMIN_ORIGIN'"
+  valid_url "$BASE_URL" || die 1 "DUMPS_URL ausente ou fora do formato http(s)://host[:porta]: '$BASE_URL'"
   [[ -n "$HEADERS_FILE" ]] || die 1 "DUMPS_TRANSPORT=https exige DUMPS_HTTPS_HEADERS_FILE (arquivo 0600 com as linhas de cabeçalho da credencial)"
   [[ -f "$HEADERS_FILE" ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE não é um arquivo: $HEADERS_FILE"
   perm="$(ls -ldL "$HEADERS_FILE" | cut -c1-10)"
   [[ "$perm" == "-rw-------" ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE precisa ter modo 0600 (chmod 600): $HEADERS_FILE"
+  local line n=0 name
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    [[ -n "$line" ]] || continue
+    [[ "$line" =~ ^[A-Za-z0-9-]+:[[:space:]] && "$line" != *[[:cntrl:]]* ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE, linha $n: use 'Nome: valor' com fim de linha LF e sem caracteres de controle"
+    name="$(tr '[:upper:]' '[:lower:]' <<<"${line%%:*}")"
+    case "$name" in
+      host|origin|content-type|content-length|transfer-encoding|expect) die 1 "DUMPS_HTTPS_HEADERS_FILE, linha $n: o cabeçalho $name não pode vir do arquivo" ;;
+    esac
+  done <"$HEADERS_FILE"
 }
 
 publish_https() {
   local kind="$1" real="$2" source_name="$3" id="$4" title="$5" title_flag="$6" bar="$7" footer="$8" hidden="$9" source_kind="${10}" authors_doc="${11}"
   require_https_transport
+  [[ -z "$GA_ID" ]] || echo "aviso: DUMPS_GA_ID é ignorado no transporte https; o GA vem da barra já instalada no servidor" >&2
   HTTPS_WORK="$(mktemp -d)"
   trap 'https_cleanup' EXIT
   trap 'https_cleanup; exit 130' INT TERM HUP
@@ -958,11 +984,14 @@ publish_https() {
     --argjson authors "$authors_doc" --argjson bar "$bar" --argjson footer "$footer" --argjson hidden "$hidden" --arg source "$source_kind" \
     '{title:$title, title_explicit:$title_explicit, kind:$kind, source_name:$source_name, authors:$authors, bar:$bar, footer:$footer, hidden:$hidden}
      + (if $id != "" then {id:$id} else {} end) + (if $source != "" then {source:$source} else {} end)' >"$work/fields.json" || die 1 "não consegui montar os campos da publicação"
-  local code rc=0
+  local code rc=0 proto="=https" connect="" out
+  [[ "$ADMIN_ORIGIN" != http://* ]] || proto="=http"
   local -a form=(-F "fields=<$work/fields.json;type=application/json" -F "content=@$work/bundle.tgz;type=application/gzip")
   [[ "$thumb" == "false" ]] || form+=(-F "thumb=@$work/thumb.jpg;type=image/jpeg")
-  code="$(curl -sS -o "$work/resp" -w '%{http_code}' --connect-timeout 30 --max-time 900 \
+  out="$(curl -q -sS -o "$work/resp" -w '%{http_code} %{time_connect}' --proto "$proto" --max-redirs 0 --connect-timeout 30 --max-time 900 \
     -H "@$HEADERS_FILE" -H "Origin: $ADMIN_ORIGIN" "${form[@]}" "$ADMIN_ORIGIN/_dumps/api/publish" 2>"$work/curl.err")" || rc=$?
+  code="${out%% *}"
+  connect="${out#* }"
   code="${code:-000}"
   local msg=""
   if [[ -s "$work/resp" && "$(wc -c <"$work/resp" | tr -d ' ')" -lt 4096 ]]; then
@@ -971,21 +1000,27 @@ publish_https() {
   case "$code" in
     200)
       local url
-      url="$(jq -r '.url // empty' "$work/resp" 2>/dev/null || true)"
-      [[ -n "$url" ]] || die 4 "o servidor respondeu 200 sem a URL do dump; confira com o admin"
+      url="$(jq -r '.url // empty' "$work/resp" 2>/dev/null | tr -d '[:cntrl:]' || true)"
+      [[ "$url" == "$BASE_URL/"* ]] || die 4 "o servidor respondeu 200 sem uma URL do dump sob $BASE_URL/; confira a listagem em $LIST_URL"
       trap - EXIT INT TERM HUP
       https_cleanup
       echo "$url"
       return 0 ;;
     000)
       case "$rc" in
+        2|26) die 1 "o curl falhou localmente (saiu com $rc) ao ler o pacote ou os cabeçalhos; nada foi enviado" ;;
         5|6|7|35|51|58|59|60|77|82|83|90|91) die 3 "servidor inalcançável ($ADMIN_ORIGIN; curl saiu com $rc). Confira a rede, o DNS e o TLS" ;;
+        28)
+          if [[ "$connect" =~ ^0(\.0+)?$ ]]; then
+            die 3 "servidor inalcançável ($ADMIN_ORIGIN; o tempo de conexão esgotou). Confira a rede, o DNS e o TLS"
+          fi
+          die 4 "o envio para $ADMIN_ORIGIN passou de 900s (curl saiu com 28); estado incerto, confira a listagem em $LIST_URL" ;;
         *) die 4 "a conexão com $ADMIN_ORIGIN caiu durante o envio (curl saiu com $rc); estado incerto, confira a listagem em $LIST_URL" ;;
       esac ;;
     404) die 4 "o servidor não aceita publicação por HTTPS neste endereço: ligue serve --publish no dumpsd e confira DUMPS_ADMIN_ORIGIN" ;;
     415) die 4 "o dumpsd do servidor é antigo e não tem a publicação por HTTPS; rode: dumps install-dumpsd${DEST:+ --to $DEST}" ;;
     401|403) die 4 "o servidor recusou a credencial ou a origem (${msg:-sem detalhe}); confira DUMPS_HTTPS_HEADERS_FILE e se DUMPS_ADMIN_ORIGIN é igual ao --origin do dumpsd" ;;
-    409) die 4 "o servidor ainda não tem a barra instalada (dumps/_/dumps-bar.js); publique uma vez por ssh antes" ;;
+    409) die 4 "o servidor ainda não tem a barra instalada (dumps/_/dumps-bar.js). Um destino só https não instala a barra, e o install-dumpsd também não: faça um publish por ssh, com um segundo destino ssh da mesma instância" ;;
     413) die 4 "o servidor recusou o tamanho do pacote (${msg:-sem detalhe})" ;;
     503) die 4 "o servidor está com publicações demais em andamento; tente de novo em instantes" ;;
     3[0-9][0-9]) die 4 "o servidor respondeu $code (redirecionamento): a credencial não passou pelo login do Access" ;;

@@ -41,6 +41,23 @@ func TestCLIHTTPSTransportGuards(t *testing.T) {
 		t.Fatalf("modo do arquivo: %d %s", code, out)
 	}
 	os.Chmod(headers, 0o600)
+	out, code = run([]string{"DUMPS_ADMIN_ORIGIN=http://admin.example.com"}, "publish", site)
+	if code != 1 || !strings.Contains(out, "https://host") {
+		t.Fatalf("http fora do loopback: %d %s", code, out)
+	}
+	for body, want := range map[string]string{
+		"Host: evil.example\n":          "host",
+		"origin: https://x\n":           "origin",
+		"Authorization Bearer s3cr3t\n": "linha 1",
+		"X-A: b\r\n":                    "linha 1",
+	} {
+		os.WriteFile(headers, []byte(body), 0o600)
+		out, code = run(nil, "publish", site)
+		if code != 1 || !strings.Contains(out, want) || strings.Contains(out, "s3cr3t") || strings.Contains(out, "evil.example") {
+			t.Fatalf("cabeçalho %q: %d %s", body, code, out)
+		}
+	}
+	os.WriteFile(headers, []byte("X-Test: 1\n"), 0o600)
 	out, code = run([]string{"DUMPS_TRANSPORT=carrier"}, "config")
 	if code != 1 || !strings.Contains(out, "DUMPS_TRANSPORT") {
 		t.Fatalf("transporte inválido: %d %s", code, out)

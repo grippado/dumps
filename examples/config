@@ -45,3 +45,4 @@ DUMPS_HOST=local
 # DUMPS_TRANSPORT=https
 # DUMPS_ADMIN_ORIGIN=https://admin.example.com
 # DUMPS_HTTPS_HEADERS_FILE=~/.config/dumps/access-token.headers
+# DUMPS_PUBLISH=on   # keeps --publish when install-dumpsd rewrites the service (HTTPS publish endpoint)

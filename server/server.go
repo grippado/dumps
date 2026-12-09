@@ -121,13 +121,8 @@ func serveCmd(args []string) int {
 			fmt.Fprintln(os.Stderr, "erro: os limites de --publish-* precisam ser positivos")
 			return 1
 		}
-		same, err := sameOrigin(*origin, *baseURL)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "erro: --publish:", err)
-			return 1
-		}
-		if same {
-			fmt.Fprintln(os.Stderr, "erro: --publish exige --origin em outra origem que --base-url: o JavaScript de um dump compartilharia a sessão do admin e poderia publicar")
+		if err := checkPublishOrigin(*origin, *baseURL); err != nil {
+			fmt.Fprintln(os.Stderr, "erro:", err)
 			return 1
 		}
 	}

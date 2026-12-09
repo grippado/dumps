@@ -21,7 +21,10 @@ func (a accessAuth) authenticate(r *http.Request) (string, error) {
 	if c.Email != "" {
 		return c.Email, nil
 	}
-	return c.CommonName, nil
+	if c.CommonName != "" {
+		return "service:" + c.CommonName, nil
+	}
+	return "", nil
 }
 
 type tailscaleAuth struct{ allow map[string]bool }

@@ -115,6 +115,11 @@ func newPubServer(t *testing.T) (*server, string) {
 	return s, root
 }
 
+type deadlineWriter struct{ *httptest.ResponseRecorder }
+
+func (deadlineWriter) SetReadDeadline(time.Time) error  { return nil }
+func (deadlineWriter) SetWriteDeadline(time.Time) error { return nil }
+
 func post(s *server, path string, body io.Reader, ctype, origin string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, path, body)
 	r.Header.Set("Content-Type", ctype)
@@ -122,7 +127,7 @@ func post(s *server, path string, body io.Reader, ctype, origin string) *httptes
 		r.Header.Set("Origin", origin)
 	}
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, r)
+	s.ServeHTTP(deadlineWriter{w}, r)
 	return w
 }
 
@@ -596,6 +601,7 @@ func TestPublishNeverReplacesBar(t *testing.T) {
 	s, root := newPubServer(t)
 	os.MkdirAll(filepath.Join(root, "dumps-staging"), 0o755)
 	os.WriteFile(filepath.Join(root, "dumps-staging", "abc.bar.tmp"), []byte("evil"), 0o644)
+	os.WriteFile(filepath.Join(root, "dumps-staging", ".pub-abc.bar.tmp"), []byte("evil"), 0o644)
 	w := publishOnce(t, s, basicFields("abc"), makeTar(t,
 		tent{name: "index.html", body: "x"}, tent{name: "_/dumps-bar.js", body: "evil"}), nil)
 	if w.Code != 200 {
@@ -615,7 +621,7 @@ func TestPublishPublisherFromAccessToken(t *testing.T) {
 		r.Header.Set("Origin", testOrigin)
 		r.Header.Set("Cf-Access-Jwt-Assertion", tok)
 		w := httptest.NewRecorder()
-		s.ServeHTTP(w, r)
+		s.ServeHTTP(deadlineWriter{w}, r)
 		return w
 	}
 	s, root := newPubServer(t)
@@ -624,7 +630,7 @@ func TestPublishPublisherFromAccessToken(t *testing.T) {
 	if w := post1(s, svc); w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if readManifest(t, root, "abc")["publisher"] != "abc123.access" {
+	if readManifest(t, root, "abc")["publisher"] != "service:abc123.access" {
 		t.Fatal("common_name não virou publisher")
 	}
 	if w := post1(s, kp.token(t, nil)); w.Code != 200 {
@@ -783,9 +789,9 @@ func TestPublishSystemTarBundles(t *testing.T) {
 
 func TestPublishSlowUploadHonoursIdleNotReadTimeout(t *testing.T) {
 	s, root := newPubServer(t)
-	s.publish.idle = 400 * time.Millisecond
+	s.publish.idle = time.Second
 	ts := httptest.NewUnstartedServer(s)
-	ts.Config.ReadTimeout = 200 * time.Millisecond
+	ts.Config.ReadTimeout = 300 * time.Millisecond
 	ts.Config.ReadHeaderTimeout = time.Second
 	ts.Start()
 	defer ts.Close()
@@ -815,7 +821,7 @@ func TestPublishSlowUploadHonoursIdleNotReadTimeout(t *testing.T) {
 		return resp.StatusCode, nil
 	}
 	start := time.Now()
-	code, err := send(150*time.Millisecond, 5)
+	code, err := send(200*time.Millisecond, 4)
 	if err != nil || code != 200 {
 		t.Fatalf("upload lento mas vivo: %d %v", code, err)
 	}
@@ -826,7 +832,7 @@ func TestPublishSlowUploadHonoursIdleNotReadTimeout(t *testing.T) {
 		t.Fatal("não publicou")
 	}
 	os.RemoveAll(filepath.Join(root, "dumps", "slow"))
-	code, err = send(900*time.Millisecond, 3)
+	code, err = send(1600*time.Millisecond, 2)
 	if err == nil && code == 200 {
 		t.Fatal("upload parado foi aceito")
 	}
@@ -847,6 +853,15 @@ func TestPublishRefusesSameOrigin(t *testing.T) {
 		if code != 1 {
 			t.Fatalf("%v: código %d", c, code)
 		}
+	}
+	if err := checkPublishOrigin("https://admin.example.com", "https://dumps.example.com"); err != nil {
+		t.Fatalf("origens diferentes deviam passar: %v", err)
+	}
+	if err := checkPublishOrigin("http://127.0.0.1:18991", "http://127.0.0.1:18990"); err != nil {
+		t.Fatalf("portas diferentes deviam passar: %v", err)
+	}
+	if err := checkPublishOrigin("https://a.example", "https://a.example/"); err == nil {
+		t.Fatal("mesma origem devia falhar")
 	}
 	for _, c := range []struct {
 		a, b string
@@ -875,5 +890,81 @@ func TestPublishBusyWhenSlotsFull(t *testing.T) {
 	<-s.publish.slots
 	if w := publishOnce(t, s, basicFields("abc"), basicBundle(t), nil); w.Code != 200 {
 		t.Fatalf("%d", w.Code)
+	}
+}
+
+func TestPublishTotalTimeoutCapsASlowDrip(t *testing.T) {
+	s, root := newPubServer(t)
+	s.publish.timeout = 400 * time.Millisecond
+	s.publish.idle = 5 * time.Second
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+	body, ct := mpBody(t, basicFields("drip"), basicBundle(t), nil)
+	raw := body.Bytes()
+	pr, pw := io.Pipe()
+	go func() {
+		step := len(raw)/6 + 1
+		for i := 0; i < len(raw); i += step {
+			if _, err := pw.Write(raw[i:min(i+step, len(raw))]); err != nil {
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		pw.Close()
+	}()
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/_dumps/api/publish", pr)
+	req.Header.Set("Content-Type", ct)
+	req.Header.Set("Origin", testOrigin)
+	resp, err := http.DefaultClient.Do(req)
+	if err == nil {
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusRequestTimeout {
+			t.Fatalf("esperava 408, veio %d", resp.StatusCode)
+		}
+	}
+	if exists(filepath.Join(root, "dumps", "drip")) {
+		t.Fatal("publicou depois do teto de tempo")
+	}
+}
+
+func TestPublishNeedsDeadlineSupport(t *testing.T) {
+	s, root := newPubServer(t)
+	b, ct := mpBody(t, basicFields("abc"), basicBundle(t), nil)
+	r := httptest.NewRequest(http.MethodPost, "/_dumps/api/publish", b)
+	r.Header.Set("Content-Type", ct)
+	r.Header.Set("Origin", testOrigin)
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if w.Code != 500 || exists(filepath.Join(root, "dumps", "abc")) {
+		t.Fatalf("%d", w.Code)
+	}
+}
+
+func TestPublishKeepsGAOfInstalledBar(t *testing.T) {
+	s, root := newPubServer(t)
+	os.WriteFile(filepath.Join(root, "dumps", "_", "dumps-bar.js"), []byte(barJS+"window.__dumpsGa=1;"), 0o644)
+	if w := publishOnce(t, s, basicFields("abc"), basicBundle(t), nil); w.Code != 200 {
+		t.Fatalf("%d", w.Code)
+	}
+	home, _ := os.ReadFile(filepath.Join(root, "dumps", "index.html"))
+	if !strings.Contains(string(home), "dumps-bar.js?v=") {
+		t.Fatal("a home perdeu o script com GA da barra instalada")
+	}
+}
+
+func TestPublishDoesNotTouchSSHStaging(t *testing.T) {
+	s, root := newPubServer(t)
+	st := filepath.Join(root, "dumps-staging")
+	os.MkdirAll(filepath.Join(st, "abc"), 0o755)
+	os.WriteFile(filepath.Join(st, "abc", "index.html"), []byte("ssh"), 0o644)
+	os.WriteFile(filepath.Join(st, "abc.thumb.tmp"), []byte("ssh"), 0o644)
+	os.WriteFile(filepath.Join(root, "dumps-meta", ".abc.json.tmp"), []byte("ssh"), 0o644)
+	if w := publishOnce(t, s, basicFields("abc"), basicBundle(t), nil); w.Code != 200 {
+		t.Fatalf("%d", w.Code)
+	}
+	for _, p := range []string{filepath.Join(st, "abc", "index.html"), filepath.Join(st, "abc.thumb.tmp"), filepath.Join(root, "dumps-meta", ".abc.json.tmp")} {
+		if b, err := os.ReadFile(p); err != nil || string(b) != "ssh" {
+			t.Fatalf("o publish https mexeu em %s", p)
+		}
 	}
 }

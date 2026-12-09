@@ -89,7 +89,9 @@ func (i *idleReader) Read(p []byte) (int, error) {
 	if d.After(i.deadline) {
 		d = i.deadline
 	}
-	i.rc.SetReadDeadline(d)
+	if err := i.rc.SetReadDeadline(d); err != nil {
+		return 0, apiError{http.StatusInternalServerError, "o servidor não aplica prazos de leitura"}
+	}
 	return i.r.Read(p)
 }
 
@@ -127,6 +129,17 @@ func sameOrigin(a, b string) (bool, error) {
 		return false, err
 	}
 	return oa == ob, nil
+}
+
+func checkPublishOrigin(origin, baseURL string) error {
+	same, err := sameOrigin(origin, baseURL)
+	if err != nil {
+		return fmt.Errorf("--publish: %v", err)
+	}
+	if same {
+		return errors.New("--publish exige --origin em outra origem que --base-url: o JavaScript de um dump compartilharia a sessão do admin e poderia publicar")
+	}
+	return nil
 }
 
 func validPublisher(p string) bool {
@@ -304,7 +317,16 @@ func (s *server) servePublish(w http.ResponseWriter, r *http.Request, user strin
 	defer cancel()
 	rc := http.NewResponseController(w)
 	deadline := time.Now().Add(cfg.timeout)
-	rc.SetWriteDeadline(deadline.Add(time.Minute))
+	if err := rc.SetWriteDeadline(deadline.Add(time.Minute)); err != nil {
+		s.logf("publish recusado: o ResponseWriter não aceita prazos: %v", err)
+		reply(w, http.StatusInternalServerError, "o servidor não aplica prazos de escrita")
+		return
+	}
+	if err := rc.SetReadDeadline(deadline); err != nil {
+		s.logf("publish recusado: o ResponseWriter não aceita prazos: %v", err)
+		reply(w, http.StatusInternalServerError, "o servidor não aplica prazos de leitura")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, io.NopCloser(&idleReader{r: r.Body, rc: rc, idle: cfg.idle, deadline: deadline}), cfg.maxBody)
 
 	staging := filepath.Join(s.root, "dumps-staging")
@@ -338,7 +360,9 @@ func (s *server) servePublish(w http.ResponseWriter, r *http.Request, user strin
 		reply(w, http.StatusRequestTimeout, "tempo esgotado")
 		return
 	}
-	rc.SetWriteDeadline(time.Now().Add(lockWait + time.Minute))
+	if err := rc.SetWriteDeadline(time.Now().Add(lockWait + time.Minute)); err != nil {
+		s.logf("publish: prazo de escrita não renovado: %v", err)
+	}
 	id, pageURL, size, err := s.commitPublish(up, fields, hasThumb, user)
 	if err != nil {
 		s.fail(w, user, "publish", err)
@@ -540,9 +564,10 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, publi
 	}
 	spec := prepareSpec{Title: title, URL: pageURL, Version: barVersion(bar), Authors: doc, Bar: barOn, Footer: footer, OGImage: ogImage, OGAuthor: names}
 
-	st := j("dumps-staging", id)
+	stage := ".pub-" + id
+	st := j("dumps-staging", stage)
 	barTmp, thumbTmp := st+".bar.tmp", st+".thumb.tmp"
-	metaTmp := j("dumps-meta", "."+id+".json.tmp")
+	metaTmp := j("dumps-meta", "."+stage+".json.tmp")
 	cleanup := func() {
 		for _, p := range []string{st, barTmp, thumbTmp, metaTmp} {
 			os.RemoveAll(p)
@@ -575,7 +600,7 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, publi
 		cleanup()
 		return "", "", 0, err
 	}
-	if err := activateLocked(s.root, s.baseURL, false, id); err != nil {
+	if err := activateStaged(s.root, s.baseURL, false, id, stage); err != nil {
 		return "", "", 0, err
 	}
 	return id, pageURL, total, nil

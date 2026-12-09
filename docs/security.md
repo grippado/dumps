@@ -46,9 +46,11 @@ Archived dumps are hidden from the home but are readable by anyone who can reach
 | A decompression bomb or a flood of entries | Caps on the compressed body, the decompressed bytes, the entry count and the total time, plus an idle timeout and at most four publishes at once |
 | The bar is replaced by a publisher credential | The bar is never taken from the request. A publish uses the installed bar, and a stale `<id>.bar.tmp` is removed before the swap. A fresh instance without a bar answers `409` |
 | The client forges `url`, `version`, `bytes`, `created`, `machine` or `publisher` | They are not accepted: unknown keys in `fields` are a `400`, and the server derives them |
-| A publish is attributed to nobody | The identity the login mode returned is recorded as `publisher` in the manifest; an empty identity is refused with `403`. For Access service tokens the email claim is empty, so `common_name` is used |
+| A publish is attributed to nobody | The identity the login mode returned is recorded as `publisher` in the manifest; an empty identity is refused with `403`. For Access service tokens the email claim is empty, so `service:<common_name>` is used |
 | macOS `tar` adds `._*` AppleDouble files or `.DS_Store` | The server refuses them with a hint, and the CLI leaves them out (`COPYFILE_DISABLE=1`) |
 | The credential file leaks | It is only read by `curl`, through a path in `DUMPS_HTTPS_HEADERS_FILE`; the CLI refuses it unless its mode is `0600`, and the value never appears in the arguments or in `dumps config` |
+
+Three limits to know. Any identity the login mode accepts can overwrite any existing id, and `publisher` then names the last uploader. The only CSRF defense on this endpoint is the exact `Origin` check (plus the login), and the startup refusal compares only the `--origin` and `--base-url` strings, so it cannot detect two names that reach the same origin through a proxy. Service tokens are recorded as `service:<common_name>`, and a request with no identity is refused. `DUMPS_PUBLISH=on` keeps the flag when `install-dumpsd` rewrites the service; leave it off wherever publishing over ssh only is the policy.
 
 A publisher is trusted with the content of the dump: the injected bar and footer are not a security boundary ([below](#third-party-html-shares-your-origin)). Per-user tokens and finer authorization belong to later work; this endpoint reuses the login mode and records who published.
 
