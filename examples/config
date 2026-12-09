@@ -40,3 +40,8 @@ DUMPS_HOST=local
 # Optional GA4 measurement ID (G-XXXXXXX). Empty disables analytics.
 # DUMPS_GA_ID=
 # DUMPS_MACHINE=laptop
+
+# Publish over HTTPS instead of ssh (needs dumpsd serve --publish on the server).
+# DUMPS_TRANSPORT=https
+# DUMPS_ADMIN_ORIGIN=https://admin.example.com
+# DUMPS_HTTPS_HEADERS_FILE=~/.config/dumps/access-token.headers

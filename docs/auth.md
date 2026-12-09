@@ -29,7 +29,7 @@ The signing keys come from `https://<team>/cdn-cgi/access/certs` and are cached:
 - If a refresh fails, the cached keys keep working, up to 24 hours after the last successful fetch. After that every request is denied.
 - An unknown `kid` is denied.
 
-The `email` claim is only used to label log lines. It is not an authorization check: who may log in is decided by your Access policy. See [exposure/cloudflare.md](exposure/cloudflare.md).
+The `email` claim (or `common_name`, for service tokens that have no email) labels log lines and is recorded as `publisher` in the manifest of a dump published over HTTPS. It is not an authorization check: who may log in is decided by your Access policy. See [exposure/cloudflare.md](exposure/cloudflare.md).
 
 ## tailscale
 

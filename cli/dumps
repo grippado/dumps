@@ -587,6 +587,7 @@ manage_destinations() {
         valid_dest "$name" || continue
         url="$(config_value "$file" DUMPS_URL)"
         host="$(config_value "$file" DUMPS_HOST)"
+        [[ "$(config_value "$file" DUMPS_TRANSPORT)" != https ]] || host=https
         problem="$(destination_problem "$file")"
         if [[ -z "$problem" ]]; then
           printf '%s\t%s\t%s\n' "$name" "${url%/}" "$host"
@@ -937,7 +938,8 @@ publish_https() {
   local kind="$1" real="$2" source_name="$3" id="$4" title="$5" title_flag="$6" bar="$7" footer="$8" hidden="$9" source_kind="${10}" authors_doc="${11}"
   require_https_transport
   HTTPS_WORK="$(mktemp -d)"
-  trap 'https_cleanup' EXIT INT TERM HUP
+  trap 'https_cleanup' EXIT
+  trap 'https_cleanup; exit 130' INT TERM HUP
   local work="$HTTPS_WORK"
   mkdir -p "$work/content"
   if [[ "$kind" == "dir" ]]; then
@@ -975,7 +977,11 @@ publish_https() {
       https_cleanup
       echo "$url"
       return 0 ;;
-    000) die 3 "servidor inalcançável ($ADMIN_ORIGIN; curl saiu com $rc). Confira a rede, o DNS e o TLS" ;;
+    000)
+      case "$rc" in
+        5|6|7|35|51|58|59|60|77|82|83|90|91) die 3 "servidor inalcançável ($ADMIN_ORIGIN; curl saiu com $rc). Confira a rede, o DNS e o TLS" ;;
+        *) die 4 "a conexão com $ADMIN_ORIGIN caiu durante o envio (curl saiu com $rc); estado incerto, confira a listagem em $LIST_URL" ;;
+      esac ;;
     404) die 4 "o servidor não aceita publicação por HTTPS neste endereço: ligue serve --publish no dumpsd e confira DUMPS_ADMIN_ORIGIN" ;;
     415) die 4 "o dumpsd do servidor é antigo e não tem a publicação por HTTPS; rode: dumps install-dumpsd${DEST:+ --to $DEST}" ;;
     401|403) die 4 "o servidor recusou a credencial ou a origem (${msg:-sem detalhe}); confira DUMPS_HTTPS_HEADERS_FILE e se DUMPS_ADMIN_ORIGIN é igual ao --origin do dumpsd" ;;
@@ -983,7 +989,8 @@ publish_https() {
     413) die 4 "o servidor recusou o tamanho do pacote (${msg:-sem detalhe})" ;;
     503) die 4 "o servidor está com publicações demais em andamento; tente de novo em instantes" ;;
     3[0-9][0-9]) die 4 "o servidor respondeu $code (redirecionamento): a credencial não passou pelo login do Access" ;;
-    *) die 4 "o servidor respondeu $code${msg:+: $msg}; nada mudou no ar" ;;
+    4[0-9][0-9]) die 4 "o servidor respondeu $code${msg:+: $msg}; nada mudou no ar" ;;
+    *) die 4 "o servidor respondeu $code${msg:+: $msg}; estado incerto, confira a listagem em $LIST_URL" ;;
   esac
 }
 
