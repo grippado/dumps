@@ -103,20 +103,35 @@
   const DOWNLOAD = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 17v3h14v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const COPY = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
-  const pageHTML = () => {
-    const copy = document.documentElement.cloneNode(true);
-    copy.querySelectorAll("dumps-bar, dumps-footer, #dumps-chrome-space, [data-dumps-runtime]").forEach((el) => el.remove());
-    copy.querySelectorAll("script[src]").forEach((script) => {
+  const stripChrome = (root) => {
+    root.querySelectorAll("dumps-bar, dumps-footer, #dumps-chrome-space, [data-dumps-runtime]").forEach((el) => el.remove());
+    root.querySelectorAll("script[src]").forEach((script) => {
       try {
         const src = new URL(script.getAttribute("src"), location.href);
         if (src.origin === location.origin && src.pathname.endsWith("/_/dumps-bar.js")) script.remove();
       } catch {}
     });
-    return `<!doctype html>\n${copy.outerHTML}`;
   };
 
-  const exportHTML = (title) => {
-    const html = pageHTML();
+  const servedHTML = async () => {
+    try {
+      const res = await fetch(location.href, { credentials: "same-origin", cache: "no-store" });
+      if (!res.ok || new URL(res.url).origin !== location.origin || !/html/i.test(res.headers.get("content-type") || "")) return null;
+      return new DOMParser().parseFromString(await res.text(), "text/html");
+    } catch {
+      return null;
+    }
+  };
+
+  const pageHTML = async () => {
+    const doc = await servedHTML();
+    const root = doc ? doc.documentElement : document.documentElement.cloneNode(true);
+    stripChrome(root);
+    return `<!doctype html>\n${root.outerHTML}`;
+  };
+
+  const exportHTML = async (title) => {
+    const html = await pageHTML();
     const fileName = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "dumps";
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const objectURL = URL.createObjectURL(blob);
@@ -131,7 +146,14 @@
   };
 
   const copyHTML = async () => {
-    const html = pageHTML();
+    const pending = pageHTML();
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": pending.then((h) => new Blob([h], { type: "text/plain" })) })]);
+        return;
+      } catch {}
+    }
+    const html = await pending;
     try {
       await navigator.clipboard.writeText(html);
       return;
@@ -271,7 +293,7 @@
         }
         if (k === "export-html") {
           try {
-            exportHTML(title);
+            await exportHTML(title);
             say("HTML exportado ✓");
             emit("export-html");
           } catch { say("Não foi possível exportar HTML"); }
