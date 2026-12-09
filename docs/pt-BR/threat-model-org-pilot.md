@@ -75,9 +75,19 @@ Ela cobre um único formato de implantação: uma organização roda o dumps na 
 | O agente publica com conta pessoal numa máquina corporativa | A skill usa a conta já logada e nunca troca de conta | Manter |
 | Destino, token ou política commitados num repositório | Mantê-los numa configuração gerenciada privada ou num overlay de plugin | Obrigatório |
 
+### 7. Contas, acesso por dump e dados de uso
+
+| Ameaça | Mitigação | Decisão |
+|--------|-----------|---------|
+| Um dump é lido por quem não foi autorizado | No build enterprise o `dumpsd` serve os artefatos e confere o chamador contra a lista de acesso do dump a cada leitura. A lista vive no manifest. Um dump novo é privado ao dono e pode ser aberto a pessoas, grupos do Google Workspace ou toda a organização | Decidido |
+| Uma regra de gateway fora do repo se afasta da lista real | Não impor por dump no gateway: o gateway só prova a identidade, o `dumpsd` decide | Decidido |
+| Preferências de compartilhamento por usuário, papéis, tokens do MCP e log de auditoria pedem um armazenamento que arquivos não dão | Uma interface de armazenamento com duas implementações: SQLite com driver puro Go no volume para o piloto e PostgreSQL depois. O SQL fica portável e as migrações versionadas. O banco existe só no build enterprise (build tag), então o `dumpsd` do núcleo segue só com a biblioteca padrão e `CGO_ENABLED=0` | Decidido |
+| Um token de MCP ou de API roubado | Guardar só o hash, vida curta, preso à identidade Google, revogável e com escopo de publicar e listar os próprios dumps | Obrigatório |
+| Os dados de uso viram vigilância de funcionários | Um fluxo único de eventos no servidor, sem conteúdo: ação, autor, id do dump, origem, harness, tamanho e resultado. Relatórios agregados por padrão. Só o dono do dump vê quem o leu. Só admins veem identidade, e só de ações privilegiadas no log de auditoria. Definir a retenção antes do piloto | Decidido |
+
 ## Trabalho de preparação que isto deriva
 
-Cada item é uma fatia vertical, numa ordem que destrava a seguinte.
+Os itens 1 a 6 vêm das superfícies acima e o 7 a 10 das decisões de acesso, armazenamento e uso. Cada item é uma fatia vertical, numa ordem que destrava a seguinte.
 
 1. **Publicar por HTTPS.** Um endpoint do `dumpsd` que aceita um bundle e um transporte do CLI que o usa, de ponta a ponta numa instância local, com teto de tamanho, timeout e o publicador gravado no manifest.
 2. **Modo de auth que verifica identidade.** Um modo que verifica um JWT assinado no estilo OIDC ou IAP, incluindo `hd`, com allowlist ou grupo para os papéis. Usado pela API admin e pelo endpoint de publicação.
@@ -85,11 +95,15 @@ Cada item é uma fatia vertical, numa ordem que destrava a seguinte.
 4. **Empacotamento Kubernetes.** Manifests para uma réplica, `Recreate`, volume `ReadWriteOnce`, `NetworkPolicy`, snapshots e os valores que a plataforma pede, com os valores da organização mantidos em privado.
 5. **`verify` atrás de login.** Deixar o `dumps verify` se autenticar, para que as checagens de promoção funcionem numa instância com portão.
 6. **Perfil enterprise do `dump-this`.** Apontar por padrão para o destino interno, com os fallbacks de audiência verificada, entregue como overlay privado.
+7. **Acesso por dump a cada leitura.** Fazer o `dumpsd` servir os artefatos no build enterprise e verificar o chamador contra a lista de acesso do manifest em cada leitura.
+8. **Interface de armazenamento e configurações da conta.** A interface, a implementação SQLite, as migrações e a tela de conta com o compartilhamento padrão.
+9. **Eventos de uso e telas de admin.** O fluxo de eventos, a retenção e as visões agregadas no painel de admin.
+10. **Eval da matriz de ACL.** Uma matriz de teste de usuário, papel, visibilidade e ação contra o resultado esperado, rodando no CI com o novo modo de auth.
 
 ## Decisões em aberto
 
 - Quem aprova o piloto na organização.
-- Se os publicadores são todo o domínio ou um grupo.
+- Quem pode publicar: todo o domínio ou um grupo (as categorias de acesso decidem, mas o papel padrão está em aberto).
 - Quem pode sobrescrever um id existente.
 - Sidecar ou bind por opt-in para o listener.
 - Se um grupo de confiança por instância basta para o piloto.

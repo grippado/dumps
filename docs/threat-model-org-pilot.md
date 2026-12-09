@@ -75,9 +75,19 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 | The agent publishes with a personal account on a corporate machine | The skill uses the account already signed in and never switches accounts | Keep |
 | Destination, token or policy committed to a repository | Keep them in a private managed configuration or plugin overlay | Required |
 
+### 7. Accounts, per-dump access and usage data
+
+| Threat | Mitigation | Decision |
+|--------|------------|----------|
+| A dump is readable by someone it was not shared with | In the enterprise build `dumpsd` serves the artifacts itself and checks the caller against the dump's access list on every read. The list lives in the manifest. A new dump is private to its owner and can be opened to named people, Google Workspace groups or the whole organization | Decided |
+| A gateway rule outside the repo drifts from the real access list | Do not enforce per dump at the gateway: the gateway only proves identity, `dumpsd` decides | Decided |
+| Per-user sharing defaults, roles, MCP tokens and the audit log need storage that files do not give | A storage interface with two implementations: SQLite with a pure Go driver on the volume for the pilot, and PostgreSQL later. SQL stays portable and migrations are versioned. The database is part of the enterprise build only (build tag), so the core `dumpsd` stays standard library only and `CGO_ENABLED=0` | Decided |
+| A stolen MCP or API token | Store only a hash, short lifetime, bound to the Google identity, revocable, scoped to publish and list the caller's own dumps | Required |
+| Usage data becomes surveillance of employees | One server-side event stream with no content: action, actor, dump id, source, harness, size, result. Reports are aggregate by default. Only the dump's owner sees who read it. Only admins see identity, and only for privileged actions in the audit log. Define retention before the pilot | Decided |
+
 ## Preparation work this derives
 
-Each item is one vertical slice, in an order that unblocks the next.
+Items 1 to 6 come from the surfaces above and 7 to 10 from the access, storage and usage decisions. Each item is one vertical slice, in an order that unblocks the next.
 
 1. **Publish over HTTPS.** A `dumpsd` endpoint that accepts a bundle and a CLI transport that uses it, end to end on a local instance, with size cap, timeout and the publisher recorded in the manifest.
 2. **Identity-verifying auth mode.** A mode that verifies a signed OIDC or IAP style JWT, including `hd`, with an allowlist or group for roles. Used by the admin API and the publish endpoint.
@@ -85,11 +95,15 @@ Each item is one vertical slice, in an order that unblocks the next.
 4. **Kubernetes packaging.** Manifests for one replica, `Recreate`, a `ReadWriteOnce` volume, a `NetworkPolicy`, snapshots, and the values the platform needs, with the organization's values kept private.
 5. **`verify` behind a login.** Let `dumps verify` authenticate, so promotion checks work on a gated instance.
 6. **Enterprise profile for `dump-this`.** Default to the internal destination with the verified-audience fallbacks, shipped as a private overlay.
+7. **Per-dump access on every read.** Make `dumpsd` serve the artifacts in the enterprise build and verify the caller against the manifest access list on each read.
+8. **Storage interface and account settings.** The interface, the SQLite implementation, migrations and the account screen with the default sharing.
+9. **Usage events and admin views.** The event stream, retention, and the aggregate views in the admin panel.
+10. **ACL matrix eval.** A test matrix of user, role, visibility and action against the expected result, run in CI with the new auth mode.
 
 ## Open decisions
 
 - Who approves the pilot in the organization.
-- Whether publishers are everyone in the domain or a group.
+- Who may publish: everyone in the domain or a group (the access categories decide, but the default role is open).
 - Who may overwrite an existing id.
 - Sidecar or opt-in bind for the listener.
 - Whether one trust group per instance is enough for the pilot.
