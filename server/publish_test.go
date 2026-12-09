@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
@@ -787,6 +789,46 @@ func TestPublishSystemTarBundles(t *testing.T) {
 	})
 }
 
+func rawUpload(t *testing.T, addr, ctype string, raw []byte, chunks int, gap time.Duration) int {
+	t.Helper()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(20 * time.Second))
+	type result struct {
+		code int
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			done <- result{0, err}
+			return
+		}
+		resp.Body.Close()
+		done <- result{resp.StatusCode, nil}
+	}()
+	head := fmt.Sprintf("POST /_dumps/api/publish HTTP/1.1\r\nHost: %s\r\nOrigin: %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n", addr, testOrigin, ctype, len(raw))
+	go func() {
+		conn.Write([]byte(head))
+		step := len(raw)/chunks + 1
+		for i := 0; i < len(raw); i += step {
+			if _, err := conn.Write(raw[i:min(i+step, len(raw))]); err != nil {
+				return
+			}
+			time.Sleep(gap)
+		}
+	}()
+	r := <-done
+	if r.err != nil {
+		t.Fatalf("sem resposta do servidor: %v", r.err)
+	}
+	return r.code
+}
+
 func TestPublishSlowUploadHonoursIdleNotReadTimeout(t *testing.T) {
 	s, root := newPubServer(t)
 	s.publish.idle = time.Second
@@ -795,35 +837,12 @@ func TestPublishSlowUploadHonoursIdleNotReadTimeout(t *testing.T) {
 	ts.Config.ReadHeaderTimeout = time.Second
 	ts.Start()
 	defer ts.Close()
+	addr := strings.TrimPrefix(ts.URL, "http://")
 	body, ct := mpBody(t, basicFields("slow"), basicBundle(t), nil)
 	raw := body.Bytes()
-	send := func(gap time.Duration, chunks int) (int, error) {
-		pr, pw := io.Pipe()
-		go func() {
-			step := len(raw)/chunks + 1
-			for i := 0; i < len(raw); i += step {
-				end := min(i+step, len(raw))
-				pw.Write(raw[i:end])
-				if end < len(raw) {
-					time.Sleep(gap)
-				}
-			}
-			pw.Close()
-		}()
-		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/_dumps/api/publish", pr)
-		req.Header.Set("Content-Type", ct)
-		req.Header.Set("Origin", testOrigin)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return 0, err
-		}
-		defer resp.Body.Close()
-		return resp.StatusCode, nil
-	}
 	start := time.Now()
-	code, err := send(200*time.Millisecond, 4)
-	if err != nil || code != 200 {
-		t.Fatalf("upload lento mas vivo: %d %v", code, err)
+	if code := rawUpload(t, addr, ct, raw, 4, 200*time.Millisecond); code != 200 {
+		t.Fatalf("upload lento mas vivo: %d", code)
 	}
 	if time.Since(start) < 500*time.Millisecond {
 		t.Fatal("o upload não passou do ReadTimeout do servidor, o teste não prova nada")
@@ -832,9 +851,8 @@ func TestPublishSlowUploadHonoursIdleNotReadTimeout(t *testing.T) {
 		t.Fatal("não publicou")
 	}
 	os.RemoveAll(filepath.Join(root, "dumps", "slow"))
-	code, err = send(1600*time.Millisecond, 2)
-	if err == nil && code == 200 {
-		t.Fatal("upload parado foi aceito")
+	if code := rawUpload(t, addr, ct, raw, 2, 1600*time.Millisecond); code != http.StatusRequestTimeout {
+		t.Fatalf("upload parado: esperava 408, veio %d", code)
 	}
 	if exists(filepath.Join(root, "dumps", "slow", "index.html")) {
 		t.Fatal("publicou upload parado")
@@ -900,27 +918,9 @@ func TestPublishTotalTimeoutCapsASlowDrip(t *testing.T) {
 	ts := httptest.NewServer(s)
 	defer ts.Close()
 	body, ct := mpBody(t, basicFields("drip"), basicBundle(t), nil)
-	raw := body.Bytes()
-	pr, pw := io.Pipe()
-	go func() {
-		step := len(raw)/6 + 1
-		for i := 0; i < len(raw); i += step {
-			if _, err := pw.Write(raw[i:min(i+step, len(raw))]); err != nil {
-				return
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
-		pw.Close()
-	}()
-	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/_dumps/api/publish", pr)
-	req.Header.Set("Content-Type", ct)
-	req.Header.Set("Origin", testOrigin)
-	resp, err := http.DefaultClient.Do(req)
-	if err == nil {
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusRequestTimeout {
-			t.Fatalf("esperava 408, veio %d", resp.StatusCode)
-		}
+	code := rawUpload(t, strings.TrimPrefix(ts.URL, "http://"), ct, body.Bytes(), 6, 200*time.Millisecond)
+	if code != http.StatusRequestTimeout {
+		t.Fatalf("esperava 408, veio %d", code)
 	}
 	if exists(filepath.Join(root, "dumps", "drip")) {
 		t.Fatal("publicou depois do teto de tempo")
@@ -941,15 +941,39 @@ func TestPublishNeedsDeadlineSupport(t *testing.T) {
 }
 
 func TestPublishKeepsGAOfInstalledBar(t *testing.T) {
-	s, root := newPubServer(t)
-	os.WriteFile(filepath.Join(root, "dumps", "_", "dumps-bar.js"), []byte(barJS+"window.__dumpsGa=1;"), 0o644)
-	if w := publishOnce(t, s, basicFields("abc"), basicBundle(t), nil); w.Code != 200 {
-		t.Fatalf("%d", w.Code)
+	run := func(t *testing.T, bar string) (string, string, string) {
+		s, root := newPubServer(t)
+		barPath := filepath.Join(root, "dumps", "_", "dumps-bar.js")
+		os.WriteFile(barPath, []byte(bar), 0o644)
+		if w := publishOnce(t, s, basicFields("abc"), basicBundle(t), nil); w.Code != 200 {
+			t.Fatalf("%d", w.Code)
+		}
+		after, _ := os.ReadFile(barPath)
+		home, _ := os.ReadFile(filepath.Join(root, "dumps", "index.html"))
+		page, _ := os.ReadFile(filepath.Join(root, "dumps", "abc", "index.html"))
+		if string(after) != bar {
+			t.Fatal("a barra instalada mudou")
+		}
+		return barVersion(barPath), string(home), string(page)
 	}
-	home, _ := os.ReadFile(filepath.Join(root, "dumps", "index.html"))
-	if !strings.Contains(string(home), "dumps-bar.js?v=") {
-		t.Fatal("a home perdeu o script com GA da barra instalada")
-	}
+	t.Run("com GA", func(t *testing.T) {
+		v, home, page := run(t, barJS+"window.__dumpsGa=1;")
+		if !strings.Contains(home, `/_/dumps-bar.js?v=`+v+`"`) {
+			t.Fatalf("a home perdeu o script com GA da barra instalada (v=%s)", v)
+		}
+		if !strings.Contains(page, `/_/dumps-bar.js?v=`+v+`"`) {
+			t.Fatal("a página não usa a versão da barra instalada")
+		}
+	})
+	t.Run("sem GA", func(t *testing.T) {
+		v, home, page := run(t, barJS)
+		if strings.Contains(home, "/_/dumps-bar.js") {
+			t.Fatal("controle: a home não devia carregar a barra sem GA")
+		}
+		if !strings.Contains(page, `/_/dumps-bar.js?v=`+v+`"`) {
+			t.Fatal("a página não usa a versão da barra instalada")
+		}
+	})
 }
 
 func TestPublishDoesNotTouchSSHStaging(t *testing.T) {
@@ -967,4 +991,44 @@ func TestPublishDoesNotTouchSSHStaging(t *testing.T) {
 			t.Fatalf("o publish https mexeu em %s", p)
 		}
 	}
+}
+
+func TestSSHActivateDoesNotTouchHTTPSStaging(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "dumps-meta"), 0o755)
+	st := filepath.Join(root, "dumps-staging")
+	os.MkdirAll(filepath.Join(st, ".pub-abc"), 0o755)
+	os.WriteFile(filepath.Join(st, ".pub-abc", "index.html"), []byte("https"), 0o644)
+	os.WriteFile(filepath.Join(st, ".pub-abc.thumb.tmp"), []byte("https"), 0o644)
+	os.WriteFile(filepath.Join(st, ".pub-abc.bar.tmp"), []byte("https"), 0o644)
+	os.WriteFile(filepath.Join(root, "dumps-meta", "..pub-abc.json.tmp"), []byte("https"), 0o644)
+	stageDump(t, root, "abc", "v1")
+	if err := activate(root, testBase, false, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(st, ".pub-abc", "index.html"), filepath.Join(st, ".pub-abc.thumb.tmp"), filepath.Join(st, ".pub-abc.bar.tmp"), filepath.Join(root, "dumps-meta", "..pub-abc.json.tmp")} {
+		if b, err := os.ReadFile(p); err != nil || string(b) != "https" {
+			t.Fatalf("o activate ssh mexeu em %s", p)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "dumps", "abc", "index.html")); string(b) != "v1" {
+		t.Fatal("controle: o activate ssh não ativou")
+	}
+}
+
+func TestHTTPSPublishCleansItsOwnLeftovers(t *testing.T) {
+	s, root := newPubServer(t)
+	st := filepath.Join(root, "dumps-staging")
+	os.MkdirAll(filepath.Join(st, ".pub-abc"), 0o755)
+	os.WriteFile(filepath.Join(st, ".pub-abc", "stale.txt"), []byte("stale"), 0o644)
+	os.WriteFile(filepath.Join(st, ".pub-abc.thumb.tmp"), []byte("stale"), 0o644)
+	os.WriteFile(filepath.Join(st, ".pub-abc.bar.tmp"), []byte("stale"), 0o644)
+	os.WriteFile(filepath.Join(root, "dumps-meta", "..pub-abc.json.tmp"), []byte("stale"), 0o644)
+	if w := publishOnce(t, s, basicFields("abc"), basicBundle(t), nil); w.Code != 200 {
+		t.Fatalf("%d", w.Code)
+	}
+	if exists(filepath.Join(root, "dumps", "abc", "stale.txt")) {
+		t.Fatal("sobra entrou no dump")
+	}
+	noStagingLeft(t, root)
 }

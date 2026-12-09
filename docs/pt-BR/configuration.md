@@ -51,7 +51,7 @@ cli/dumps config
 | `DUMPS_GA_ID` | vazio | ID de medição do GA4 (`G-XXXXXXX`). Vazio desliga. Qualquer outro valor é recusado. Começa com consentimento negado e mostra um banner de aceite (ver security.md) |
 | `DUMPS_TRANSPORT` | `ssh` | `ssh` (também o modo local) ou `https`. Com `https`, o `publish` envia o pacote para `DUMPS_ADMIN_ORIGIN` em vez de usar ssh. Veja [Publicar por HTTPS](#publicar-por-https) |
 | `DUMPS_HTTPS_HEADERS_FILE` | vazio | Caminho de um arquivo com um cabeçalho HTTP por linha (por exemplo o par do service token do Cloudflare Access), enviado em todo publish por https. Precisa ser arquivo comum com modo `0600`. Obrigatório com `https`. O valor é um caminho: os segredos nunca vão na config, nos argumentos nem na saída do `dumps config` |
-| `DUMPS_PUBLISH` | `off` | `on` acrescenta `--publish` ao comando `dumpsd serve` escrito pelo `install-dumpsd` e executado pelo `serve-local`, então reinstalar o serviço mantém o endpoint de publicação por HTTPS. Veja [Publicar por HTTPS](#publicar-por-https) |
+| `DUMPS_PUBLISH` | `off` | `on` acrescenta `--publish` ao comando `dumpsd serve` escrito pelo `install-dumpsd` e executado pelo `serve-local`, então reinstalar o serviço mantém o endpoint de publicação por HTTPS. Veja [Publicar por HTTPS](#publicar-por-https). O `install-dumpsd` e o `rollback-dumpsd` leem o valor do destino em uso (`--to`): instalar com `off` reescreve a unit sem `--publish` e o endpoint passa a responder `404` (o CLI avisa quando a unit instalada ainda tem a flag e imprime `publish: on|off` no fim), `on` com `DUMPS_ADMIN_ORIGIN` na mesma origem de `DUMPS_URL` é recusado antes de qualquer troca, e o `rollback-dumpsd` recusa voltar a um binário sem `publish-https` enquanto a unit tem `--publish`. O `serve-local` com `on` expõe a publicação sem login no loopback (o CLI avisa), e `DUMPS_SERVICE=none` a ignora |
 | `DUMPS_MACHINE` | `hostname -s` | Nome gravado no manifest e mostrado na listagem |
 | `DUMPS_CHROME` | detecção automática | Caminho do Chrome ou Chromium usado nas miniaturas |
 
@@ -319,7 +319,9 @@ O pedido é `multipart/form-data` com estas partes, cada uma no máximo uma vez:
 
 O servidor nunca lê `version`, `url`, `bytes`, `created`, `updated`, `machine` nem `publisher` do pedido (enviar é `400`). Ele os deriva, junto do id quando `id` falta (10 caracteres de `a-z2-7`), e mescla `created`, `archived`, `title_locked` e `source` do manifest anterior do mesmo jeito que o `dumps publish`. A versão da barra é o hash do arquivo da barra já instalado. `machine` é `https`. `publisher` é a identidade que o modo de login devolveu: o e-mail do token do Access, `service:<common_name>` num service token, ou o login do Tailscale. Pedido sem identidade utilizável é recusado com `403`.
 
-A resposta é `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` significa que a instância ainda não tem a barra. `503` significa que já há quatro publicações em andamento.
+A resposta é `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` significa que a instância ainda não tem a barra. 
+
+Status: `200` publicado, `400` pacote ou campos inválidos, `403` login, identidade ou `Origin` recusados, `404` `--publish` desligado, `405` não é `POST`, `408` upload lento demais ou acima do tempo total, `409` ainda sem barra instalada, `413` acima de um limite de tamanho, `415` não é `multipart/form-data`, `500` falha do servidor (também quando o response writer não aplica prazos por pedido, caso em que nada é publicado), `503` com `Retry-After: 5` quando já há quatro publicações em andamento.
 
 O pacote é extraído fora do lock, numa pasta própria de cada pedido, e a troca para `dumps/<id>` roda numa única aquisição do lock: dois uploads do mesmo id se serializam e o último vence inteiro. O publish HTTPS usa nomes de staging próprios (`dumps-staging/.pub-<id>` e seus `.tmp`), então nunca mexe no staging de um publish ssh do mesmo id.
 

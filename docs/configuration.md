@@ -51,7 +51,7 @@ cli/dumps config
 | `DUMPS_GA_ID` | empty | GA4 measurement ID (`G-XXXXXXX`). Empty disables analytics. Anything else is rejected. Starts with consent denied and shows an accept banner (see security.md) |
 | `DUMPS_TRANSPORT` | `ssh` | `ssh` (also the local mode) or `https`. With `https`, `publish` sends the bundle to `DUMPS_ADMIN_ORIGIN` instead of using ssh. See [Publishing over HTTPS](#publishing-over-https) |
 | `DUMPS_HTTPS_HEADERS_FILE` | empty | Path to a file with one HTTP header per line (for example the Cloudflare Access service token pair), sent with every https publish. Must be a regular file with mode `0600`. Required with `https`. The value is a path: the secrets never go in the config, in the arguments or in the output of `dumps config` |
-| `DUMPS_PUBLISH` | `off` | `on` adds `--publish` to the `dumpsd serve` command written by `install-dumpsd` and run by `serve-local`, so a service reinstall keeps the HTTPS publish endpoint. See [Publishing over HTTPS](#publishing-over-https) |
+| `DUMPS_PUBLISH` | `off` | `on` adds `--publish` to the `dumpsd serve` command written by `install-dumpsd` and run by `serve-local`, so a service reinstall keeps the HTTPS publish endpoint. See [Publishing over HTTPS](#publishing-over-https). `install-dumpsd` and `rollback-dumpsd` read the value of the destination in use (`--to`): installing with `off` rewrites the unit without `--publish` and the endpoint answers `404` (the CLI warns when the installed unit still has the flag and prints `publish: on|off` at the end), `on` with `DUMPS_ADMIN_ORIGIN` on the same origin as `DUMPS_URL` is refused before anything is replaced, and `rollback-dumpsd` refuses to go back to a binary without `publish-https` while the unit has `--publish`. `serve-local` with `on` exposes the publish endpoint without a login on loopback (the CLI warns), and `DUMPS_SERVICE=none` ignores it |
 | `DUMPS_MACHINE` | `hostname -s` | Name recorded in the manifest and shown in the listing |
 | `DUMPS_CHROME` | auto-detect | Path to the Chrome or Chromium binary used for thumbnails |
 
@@ -320,7 +320,9 @@ The request is `multipart/form-data` with these parts, each at most once:
 
 The server never takes `version`, `url`, `bytes`, `created`, `updated`, `machine` or `publisher` from the request (sending them is a `400`). It derives them, plus the id when `id` is absent (10 characters of `a-z2-7`), and merges `created`, `archived`, `title_locked` and `source` from the previous manifest the same way `dumps publish` does. The bar version is the hash of the bar file already installed. `machine` is `https`. `publisher` is the identity the login mode returned: the email of the Access token, `service:<common_name>` for a service token, or the Tailscale login. A request with no usable identity is refused with `403`.
 
-The answer is `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` means the instance has no bar yet. `503` means four publishes are already running.
+The answer is `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` means the instance has no bar yet. 
+
+Statuses: `200` published, `400` bad bundle or fields, `403` login, identity or `Origin` refused, `404` `--publish` is off, `405` not a `POST`, `408` upload too slow or over the total time, `409` no bar installed yet, `413` over a size limit, `415` not `multipart/form-data`, `500` server failure (also when the response writer cannot apply per-request deadlines, in which case nothing is published), `503` with `Retry-After: 5` when four publishes are already running.
 
 The bundle is extracted outside the lock into a per-request folder, and the swap into `dumps/<id>` runs under one lock acquisition, so two uploads of the same id serialise and the last one wins as a whole. The HTTPS publish stages under its own names (`dumps-staging/.pub-<id>` and its `.tmp` files), so it never touches the staging of an ssh publish of the same id.
 

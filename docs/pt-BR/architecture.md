@@ -141,7 +141,8 @@ O servidor precisa de `rsync` e de `bin/dumpsd`. Ele não precisa de Go, Chrome 
 | 0 | ok |
 | 1 | Erro de uso ou de validação |
 | 2 | Caminho bloqueado (`DUMPS_BLOCKED_PATHS`) |
-| 3 | Servidor inalcançável |
-| 4 | Falha remota |
+| 3 | Servidor inalcançável. Com `DUMPS_TRANSPORT=https`: DNS, conexão ou TLS falharam, ou o tempo de conexão ou de TLS esgotou, então nada foi enviado |
+| 4 | Falha remota. Com https: o servidor recusou ou falhou, ou a conexão caiu depois de o envio começar (estado incerto, confira a listagem) |
+| 130 | Interrompido (Ctrl-C) num publish https; os arquivos temporários são removidos |
 
 `install-dumpsd` e `rollback-dumpsd` também saem com 5 quando o binário foi trocado mas o `version` final falhou. O `dumpsd apply` usa 5 (ação aplicada, mas home e listagem não foram regeneradas; rode `dumps regen`) e 6 (o dump não existe). O CLI traduz os dois em mensagens.

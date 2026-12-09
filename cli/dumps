@@ -48,6 +48,22 @@ valid_url() {
   [[ "$1" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]
 }
 
+norm_origin() {
+  local o scheme rest
+  o="$(tr '[:upper:]' '[:lower:]' <<<"${1%/}")"
+  scheme="${o%%://*}"
+  rest="${o#*://}"
+  case "$scheme:$rest" in
+    https:*:443) rest="${rest%:443}" ;;
+    http:*:80) rest="${rest%:80}" ;;
+  esac
+  echo "$scheme://$rest"
+}
+
+same_origin_urls() {
+  [[ "$(norm_origin "$1")" == "$(norm_origin "$2")" ]]
+}
+
 secure_origin() {
   valid_url "$1" || return 1
   [[ "$1" == https://* || "$1" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]]
@@ -57,12 +73,28 @@ destination_problem() {
   local file="$1" host root
   host="$(config_value "$file" DUMPS_HOST)"
   root="$(config_value "$file" DUMPS_ROOT)"
-  local transport url
+  local transport url publish admin
   transport="$(config_value "$file" DUMPS_TRANSPORT)"
+  publish="$(config_value "$file" DUMPS_PUBLISH)"
+  admin="$(config_value "$file" DUMPS_ADMIN_ORIGIN)"
+  admin="${admin%/}"
   url="$(config_value "$file" DUMPS_URL)"
-  valid_url "${url%/}" || { echo "precisa de DUMPS_URL no formato http(s)://host[:porta]"; return 0; }
+  url="${url%/}"
+  case "$transport" in
+    ""|ssh|https) ;;
+    *) echo "tem DUMPS_TRANSPORT inválido (use ssh ou https): '$transport'"; return 0 ;;
+  esac
+  case "$publish" in
+    ""|on|off) ;;
+    *) echo "tem DUMPS_PUBLISH inválido (use on ou off): '$publish'"; return 0 ;;
+  esac
+  valid_url "$url" || { echo "precisa de DUMPS_URL no formato http(s)://host[:porta]"; return 0; }
+  if [[ "$publish" == on && -n "$admin" ]] && same_origin_urls "$admin" "$url"; then
+    echo "usa DUMPS_PUBLISH=on com DUMPS_ADMIN_ORIGIN na mesma origem de DUMPS_URL; o dumpsd recusaria subir"
+    return 0
+  fi
   if [[ "$transport" == https ]]; then
-    secure_origin "$(config_value "$file" DUMPS_ADMIN_ORIGIN)" || { echo "usa DUMPS_TRANSPORT=https e precisa de DUMPS_ADMIN_ORIGIN em https://host[:porta] (http só em localhost ou 127.0.0.1)"; return 0; }
+    secure_origin "$admin" || { echo "usa DUMPS_TRANSPORT=https e precisa de DUMPS_ADMIN_ORIGIN em https://host[:porta] (http só em localhost ou 127.0.0.1)"; return 0; }
     [[ -n "$(config_value "$file" DUMPS_HTTPS_HEADERS_FILE)" ]] || { echo "usa DUMPS_TRANSPORT=https e precisa de DUMPS_HTTPS_HEADERS_FILE"; return 0; }
     return 0
   fi
@@ -349,6 +381,10 @@ install_dumpsd() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps install-dumpsd"
   command -v go >/dev/null || die 1 "go não encontrado nesta máquina"
   preflight_ssh
+  [[ "$SERVICE" == none ]] || serve_args /precheck >/dev/null
+  if [[ "$SERVICE" != none && "$PUBLISH_FLAG" == off ]] && unit_has_publish; then
+    echo "aviso: a unit instalada tem --publish, mas DUMPS_PUBLISH está off${DEST:+ em --to $DEST}; reinstalar vai removê-la e o endpoint HTTPS passará a responder 404" >&2
+  fi
   local out version target rc=0
   out="$(mktemp -d)"
   version="$(dumpsd_version)"
@@ -388,12 +424,27 @@ install_dumpsd() {
   fi
   push_site
   install_service
+  echo "publish: $PUBLISH_FLAG"
+}
+
+unit_has_publish() {
+  local file
+  case "$SERVICE" in
+    termux-runit) file='$PREFIX/var/service/dumpsd/run' ;;
+    systemd-user) file='$HOME/.config/systemd/user/dumpsd.service' ;;
+    launchd) file='$HOME/Library/LaunchAgents/io.github.grippado.dumpsd.plist' ;;
+    *) return 1 ;;
+  esac
+  remote "grep -q -e '--publish' \"$file\"" >/dev/null 2>&1
 }
 
 rollback_dumpsd() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps rollback-dumpsd"
   preflight_ssh
-  local rc=0
+  local rc=0 pub=0
+  if [[ "$SERVICE" != none ]] && unit_has_publish; then
+    pub=1
+  fi
   remote "
     n=0
     prev=
@@ -406,6 +457,9 @@ rollback_dumpsd() {
     [ \"\$n\" -eq 1 ] || exit 6
     ver=\${prev#bin/dumpsd.}
     cp -p \"\$prev\" bin/.dumpsd.tmp && chmod 755 bin/.dumpsd.tmp && bin/.dumpsd.tmp version >/dev/null || { rm -f bin/.dumpsd.tmp; exit 4; }
+    if [ $pub -eq 1 ]; then
+      bin/.dumpsd.tmp capabilities 2>/dev/null | tr ' ' '\\n' | grep -qx publish-https || { rm -f bin/.dumpsd.tmp; exit 7; }
+    fi
     cur=
     if [ -x bin/dumpsd ]; then
       cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
@@ -424,6 +478,7 @@ rollback_dumpsd() {
     bin/dumpsd version || exit 5" || rc=$?
   [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
   [[ $rc -ne 3 ]] || die 4 "não há dumpsd anterior guardado em $ROOT/bin; ele nasce no próximo install-dumpsd"
+  [[ $rc -ne 7 ]] || die 4 "o serviço instalado usa --publish e o dumpsd anterior não tem publish-https; voltar deixaria o serviço reiniciando em loop (flag não definida). O instalado continua no lugar"
   [[ $rc -ne 6 ]] || die 4 "há mais de uma cópia bin/dumpsd.* em $ROOT/bin; deixe só a que quer restaurar e rode de novo"
   [[ $rc -ne 5 ]] || die 5 "o dumpsd foi trocado, mas o version do binário restaurado falhou; confira $ROOT/bin/dumpsd e o serviço"
   [[ $rc -eq 0 ]] || die 4 "falha ao voltar o dumpsd; o instalado continua no lugar"
@@ -478,6 +533,9 @@ serve_args() {
   safe_arg DUMPS_LISTEN "$LISTEN"
   safe_arg DUMPS_URL "$BASE_URL"
   safe_arg DUMPS_ADMIN_ORIGIN "$ADMIN_ORIGIN"
+  if [[ "$PUBLISH_FLAG" == on ]] && same_origin_urls "$ADMIN_ORIGIN" "$BASE_URL"; then
+    die 1 "DUMPS_PUBLISH=on exige DUMPS_ADMIN_ORIGIN em outra origem que DUMPS_URL: o dumpsd recusaria subir e o serviço ficaria reiniciando"
+  fi
   args="serve --listen $LISTEN --base-url $BASE_URL --origin $ADMIN_ORIGIN --root $abs --auth $AUTH"
   [[ "$PUBLISH_FLAG" != on ]] || args="$args --publish"
   case "$AUTH" in
@@ -553,7 +611,11 @@ serve_local() {
   local admin_origin="${ADMIN_ORIGIN:-http://localhost:${ADMIN_LISTEN##*:}}"
   echo "dumps local em $BASE_URL/ e admin em $admin_origin/_dumps/ (origens separadas). Ctrl-C para sair."
   local -a extra=()
-  [[ "$PUBLISH_FLAG" != on ]] || extra=(--publish)
+  if [[ "$PUBLISH_FLAG" == on ]]; then
+    same_origin_urls "$admin_origin" "$BASE_URL" && die 1 "DUMPS_PUBLISH=on exige o admin em outra origem que DUMPS_URL"
+    extra=(--publish)
+    echo "aviso: DUMPS_PUBLISH=on expõe a publicação por HTTPS sem login no loopback ($admin_origin); só você deve alcançar esta porta" >&2
+  fi
   exec "$ROOT/bin/dumpsd" serve --listen "$LISTEN" --admin-listen "$ADMIN_LISTEN" --base-url "$BASE_URL" --origin "$admin_origin" --root "$ROOT" --auth none --static ${extra[@]+"${extra[@]}"}
 }
 
@@ -661,7 +723,7 @@ add_destination() {
 
 show_config() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps config"
-  printf '%-22s %s\n' destination "${DEST:-padrão}" config "$DUMPS_CONFIG" host "$([[ "$TRANSPORT" == https ]] && echo https || echo "$HOST")" root "$ROOT" url "$BASE_URL" list_url "$LIST_URL" \
+  printf '%-22s %s\n' destination "${DEST:-padrão}" config "$DUMPS_CONFIG" host "$([[ "$TRANSPORT" == https ]] && echo https || echo "$HOST")" root "$([[ "$TRANSPORT" == https && -z "${DUMPS_HOST:-}" ]] && echo - || echo "$ROOT")" url "$BASE_URL" list_url "$LIST_URL" \
     service "$SERVICE" target "$(build_target 2>/dev/null || echo "$TARGET")" auth "$AUTH" listen "$LISTEN" admin_listen "$ADMIN_LISTEN" \
     admin_origin "${ADMIN_ORIGIN:-}" site "${DUMPS_SITE:-}" blocked_paths "${DUMPS_BLOCKED_PATHS:-}" \
     authors "$DEFAULT_AUTHORS" machine "$(machine_name)" ga "${GA_ID:-desligado}" \
@@ -947,16 +1009,19 @@ require_https_transport() {
   [[ -f "$HEADERS_FILE" ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE não é um arquivo: $HEADERS_FILE"
   perm="$(ls -ldL "$HEADERS_FILE" | cut -c1-10)"
   [[ "$perm" == "-rw-------" ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE precisa ter modo 0600 (chmod 600): $HEADERS_FILE"
-  local line n=0 name
+  [[ -r "$HEADERS_FILE" ]] || die 1 "não consegui ler DUMPS_HTTPS_HEADERS_FILE: $HEADERS_FILE"
+  local line n=0 name valid=0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
     [[ -n "$line" ]] || continue
+    valid=$((valid + 1))
     [[ "$line" =~ ^[A-Za-z0-9-]+:[[:space:]] && "$line" != *[[:cntrl:]]* ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE, linha $n: use 'Nome: valor' com fim de linha LF e sem caracteres de controle"
     name="$(tr '[:upper:]' '[:lower:]' <<<"${line%%:*}")"
     case "$name" in
       host|origin|content-type|content-length|transfer-encoding|expect) die 1 "DUMPS_HTTPS_HEADERS_FILE, linha $n: o cabeçalho $name não pode vir do arquivo" ;;
     esac
   done <"$HEADERS_FILE"
+  [[ $valid -gt 0 ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE está vazio: $HEADERS_FILE"
 }
 
 publish_https() {
@@ -984,15 +1049,19 @@ publish_https() {
     --argjson authors "$authors_doc" --argjson bar "$bar" --argjson footer "$footer" --argjson hidden "$hidden" --arg source "$source_kind" \
     '{title:$title, title_explicit:$title_explicit, kind:$kind, source_name:$source_name, authors:$authors, bar:$bar, footer:$footer, hidden:$hidden}
      + (if $id != "" then {id:$id} else {} end) + (if $source != "" then {source:$source} else {} end)' >"$work/fields.json" || die 1 "não consegui montar os campos da publicação"
-  local code rc=0 proto="=https" connect="" out
-  [[ "$ADMIN_ORIGIN" != http://* ]] || proto="=http"
+  local code rc=0 proto="=https" sent="" out
+  local -a netopts=()
+  if [[ "$ADMIN_ORIGIN" == http://* ]]; then
+    proto="=http"
+    netopts=(--noproxy '*')
+  fi
   local -a form=(-F "fields=<$work/fields.json;type=application/json" -F "content=@$work/bundle.tgz;type=application/gzip")
   [[ "$thumb" == "false" ]] || form+=(-F "thumb=@$work/thumb.jpg;type=image/jpeg")
-  out="$(curl -q -sS -o "$work/resp" -w '%{http_code} %{time_connect}' --proto "$proto" --max-redirs 0 --connect-timeout 30 --max-time 900 \
+  out="$(curl -q -sS -o "$work/resp" -w '%{http_code} %{time_connect} %{time_appconnect} %{size_upload}' --proto "$proto" --max-redirs 0 ${netopts[@]+"${netopts[@]}"} --connect-timeout 30 --max-time 900 \
     -H "@$HEADERS_FILE" -H "Origin: $ADMIN_ORIGIN" "${form[@]}" "$ADMIN_ORIGIN/_dumps/api/publish" 2>"$work/curl.err")" || rc=$?
-  code="${out%% *}"
-  connect="${out#* }"
+  read -r code _ _ sent <<<"$out"
   code="${code:-000}"
+  sent="${sent%%.*}"
   local msg=""
   if [[ -s "$work/resp" && "$(wc -c <"$work/resp" | tr -d ' ')" -lt 4096 ]]; then
     msg="$(jq -r '.error // empty' "$work/resp" 2>/dev/null | tr -d '[:cntrl:]' || true)"
@@ -1011,8 +1080,8 @@ publish_https() {
         2|26) die 1 "o curl falhou localmente (saiu com $rc) ao ler o pacote ou os cabeçalhos; nada foi enviado" ;;
         5|6|7|35|51|58|59|60|77|82|83|90|91) die 3 "servidor inalcançável ($ADMIN_ORIGIN; curl saiu com $rc). Confira a rede, o DNS e o TLS" ;;
         28)
-          if [[ "$connect" =~ ^0(\.0+)?$ ]]; then
-            die 3 "servidor inalcançável ($ADMIN_ORIGIN; o tempo de conexão esgotou). Confira a rede, o DNS e o TLS"
+          if [[ "${sent:-0}" == 0 ]]; then
+            die 3 "servidor inalcançável ($ADMIN_ORIGIN; o tempo esgotou antes de o envio começar, na conexão ou no TLS). Nada foi enviado"
           fi
           die 4 "o envio para $ADMIN_ORIGIN passou de 900s (curl saiu com 28); estado incerto, confira a listagem em $LIST_URL" ;;
         *) die 4 "a conexão com $ADMIN_ORIGIN caiu durante o envio (curl saiu com $rc); estado incerto, confira a listagem em $LIST_URL" ;;

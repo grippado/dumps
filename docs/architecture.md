@@ -141,7 +141,8 @@ The server needs `rsync` and `bin/dumpsd`. It does not need Go, Chrome or jq.
 | 0 | OK |
 | 1 | Usage or validation error |
 | 2 | Blocked path (`DUMPS_BLOCKED_PATHS`) |
-| 3 | Server unreachable |
-| 4 | Remote failure |
+| 3 | Server unreachable. Over `DUMPS_TRANSPORT=https`: DNS, connect or TLS failed, or the connect or TLS time ran out, so nothing was sent |
+| 4 | Remote failure. Over https: the server refused or failed, or the connection dropped after the upload started (state uncertain, check the listing) |
+| 130 | Interrupted (Ctrl-C) during an https publish; temporary files are removed |
 
 `install-dumpsd` and `rollback-dumpsd` also exit 5 when the binary was swapped but its final `version` failed. `dumpsd apply` uses 5 (action applied, but home and listing were not regenerated; run `dumps regen`) and 6 (the dump does not exist). The CLI turns both into messages.

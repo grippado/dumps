@@ -70,3 +70,113 @@ func TestCLIHTTPSTransportGuards(t *testing.T) {
 		t.Fatal("config imprimiu o conteúdo do arquivo de credencial")
 	}
 }
+
+func cliRunner(t *testing.T, home string) func(env []string, args ...string) (string, int) {
+	t.Helper()
+	cli, err := filepath.Abs("../cli/dumps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(env []string, args ...string) (string, int) {
+		cmd := exec.Command("bash", append([]string{cli}, args...)...)
+		cmd.Env = append([]string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "DUMPS_CONFIG=" + filepath.Join(home, "none")}, env...)
+		out, err := cmd.CombinedOutput()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		}
+		return string(out), code
+	}
+}
+
+func TestCLIPublishSameOriginRefusedBeforeInstall(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "root")
+	os.MkdirAll(root, 0o755)
+	run := cliRunner(t, home)
+	for _, admin := range []string{"https://dumps.example.com", "https://DUMPS.example.com:443/", "https://dumps.example.com/"} {
+		out, code := run([]string{"DUMPS_HOST=local", "DUMPS_ROOT=" + root, "DUMPS_URL=https://dumps.example.com", "DUMPS_ADMIN_ORIGIN=" + admin,
+			"DUMPS_SERVICE=systemd-user", "DUMPS_AUTH=tailscale", "DUMPS_PUBLISH=on"}, "install-dumpsd")
+		if code != 1 || !strings.Contains(out, "outra origem") {
+			t.Fatalf("%s: %d %s", admin, code, out)
+		}
+		if exists(filepath.Join(root, "bin", "dumpsd")) {
+			t.Fatal("o binário foi instalado antes da validação")
+		}
+	}
+	dest := filepath.Join(home, "d.env")
+	body := "DUMPS_HOST=somehost\nDUMPS_URL=https://dumps.example.com\nDUMPS_ADMIN_ORIGIN=https://dumps.example.com/\nDUMPS_PUBLISH=on\n"
+	os.WriteFile(dest, []byte(body), 0o644)
+	if out, code := run(nil, "dest", "add", "same", "--config", dest); code != 1 || !strings.Contains(out, "mesma origem") {
+		t.Fatalf("destino com mesma origem: %d %s", code, out)
+	}
+	for name, body := range map[string]string{
+		"transporte": "DUMPS_HOST=h\nDUMPS_URL=https://d.example.com\nDUMPS_TRANSPORT=carrier\n",
+		"publish":    "DUMPS_HOST=h\nDUMPS_URL=https://d.example.com\nDUMPS_PUBLISH=maybe\n",
+	} {
+		os.WriteFile(dest, []byte(body), 0o644)
+		if out, code := run(nil, "dest", "add", name, "--config", dest); code != 1 || !strings.Contains(out, "inválido") {
+			t.Fatalf("%s: %d %s", name, code, out)
+		}
+	}
+	os.WriteFile(dest, []byte("DUMPS_HOST=h\nDUMPS_URL=https://d.example.com\nDUMPS_ADMIN_ORIGIN=https://admin.example.com\nDUMPS_PUBLISH=on\n"), 0o644)
+	if out, code := run(nil, "dest", "add", "ok", "--config", dest); code != 0 {
+		t.Fatalf("controle: origens diferentes devem passar: %d %s", code, out)
+	}
+}
+
+func TestCLIHeadersFileEdgeCases(t *testing.T) {
+	home := t.TempDir()
+	site := filepath.Join(home, "site")
+	os.MkdirAll(site, 0o755)
+	os.WriteFile(filepath.Join(site, "index.html"), []byte("<html></html>"), 0o644)
+	headers := filepath.Join(home, "headers")
+	run := cliRunner(t, home)
+	env := []string{"DUMPS_TRANSPORT=https", "DUMPS_URL=https://dumps.example.com", "DUMPS_ADMIN_ORIGIN=https://admin.example.com", "DUMPS_HTTPS_HEADERS_FILE=" + headers}
+	os.WriteFile(headers, nil, 0o600)
+	if out, code := run(env, "publish", site); code != 1 || !strings.Contains(out, "vazio") {
+		t.Fatalf("vazio: %d %s", code, out)
+	}
+	os.WriteFile(headers, []byte("\n\n"), 0o600)
+	if out, code := run(env, "publish", site); code != 1 || !strings.Contains(out, "vazio") {
+		t.Fatalf("só linhas em branco: %d %s", code, out)
+	}
+	os.WriteFile(headers, []byte("X-A: 1\n"), 0o600)
+	os.Chmod(headers, 0)
+	if out, code := run(env, "publish", site); code != 1 || !strings.Contains(out, "0600") {
+		t.Fatalf("sem leitura: %d %s", code, out)
+	}
+	os.Chmod(headers, 0o600)
+	out, code := run(env, "config")
+	if code != 0 || !strings.Contains(out, "root                   -") {
+		t.Fatalf("config: %d %s", code, out)
+	}
+}
+
+func TestCLIRollbackRefusesPublishUnitWithOldBinary(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "root")
+	os.MkdirAll(filepath.Join(root, "bin"), 0o755)
+	unit := filepath.Join(home, ".config", "systemd", "user")
+	os.MkdirAll(unit, 0o755)
+	os.WriteFile(filepath.Join(unit, "dumpsd.service"), []byte("[Service]\nExecStart=/x/bin/dumpsd serve --publish\n"), 0o644)
+	script := func(ver, caps string) string {
+		return "#!/bin/sh\ncase \"$1\" in version) echo " + ver + " ;; capabilities) echo \"" + caps + "\" ;; esac\n"
+	}
+	os.WriteFile(filepath.Join(root, "bin", "dumpsd"), []byte(script("new", "render serve apply prepare activate publish-https")), 0o755)
+	os.WriteFile(filepath.Join(root, "bin", "dumpsd.old"), []byte(script("old", "render serve apply prepare activate")), 0o755)
+	run := cliRunner(t, home)
+	env := []string{"DUMPS_HOST=local", "DUMPS_ROOT=" + root, "DUMPS_URL=https://dumps.example.com", "DUMPS_SERVICE=systemd-user"}
+	out, code := run(env, "rollback-dumpsd")
+	if code != 4 || !strings.Contains(out, "publish-https") {
+		t.Fatalf("rollback devia recusar: %d %s", code, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "bin", "dumpsd")); !strings.Contains(string(b), "echo new") {
+		t.Fatal("o binário foi trocado apesar da recusa")
+	}
+	os.WriteFile(filepath.Join(root, "bin", "dumpsd.old"), []byte(script("old", "render serve apply prepare activate publish-https")), 0o755)
+	run(env, "rollback-dumpsd")
+	if b, _ := os.ReadFile(filepath.Join(root, "bin", "dumpsd")); !strings.Contains(string(b), "echo old") {
+		t.Fatal("controle: com publish-https no antigo o rollback devia trocar o binário")
+	}
+}
