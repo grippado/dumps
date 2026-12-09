@@ -39,6 +39,8 @@ type server struct {
 	auth    authenticator
 	role    string
 	logf    func(format string, args ...any)
+	publish publishConfig
+	now     func() time.Time
 }
 
 const (
@@ -65,6 +67,12 @@ func serveCmd(args []string) int {
 	authMode := fs.String("auth", "access", "")
 	static := fs.Bool("static", false, "")
 	adminListen := fs.String("admin-listen", "", "")
+	publishOn := fs.Bool("publish", false, "")
+	pub := defaultPublishConfig()
+	fs.Int64Var(&pub.maxBody, "publish-max-bytes", pub.maxBody, "")
+	fs.Int64Var(&pub.maxUnpacked, "publish-max-unpacked", pub.maxUnpacked, "")
+	fs.IntVar(&pub.maxFiles, "publish-max-files", pub.maxFiles, "")
+	fs.DurationVar(&pub.timeout, "publish-timeout", pub.timeout, "")
 	var allow listFlag
 	fs.Var(&allow, "allow", "")
 	if err := fs.Parse(args); err != nil || *baseURL == "" || *origin == "" || fs.NArg() != 0 {
@@ -107,6 +115,22 @@ func serveCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, "erro: --admin-listen precisa ser loopback")
 		return 1
 	}
+	pub.enabled = *publishOn
+	if pub.enabled {
+		if pub.maxBody <= 0 || pub.maxUnpacked <= 0 || pub.maxFiles <= 0 || pub.timeout <= 0 {
+			fmt.Fprintln(os.Stderr, "erro: os limites de --publish-* precisam ser positivos")
+			return 1
+		}
+		same, err := sameOrigin(*origin, *baseURL)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "erro: --publish:", err)
+			return 1
+		}
+		if same {
+			fmt.Fprintln(os.Stderr, "erro: --publish exige --origin em outra origem que --base-url: o JavaScript de um dump compartilharia a sessão do admin e poderia publicar")
+			return 1
+		}
+	}
 	if r, err := resolveRoot(*root); err != nil {
 		fmt.Fprintln(os.Stderr, "erro:", err)
 		return 1
@@ -120,9 +144,9 @@ func serveCmd(args []string) int {
 	if *static {
 		servers = append(servers,
 			newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: rolePublic, logf: log.Printf}),
-			newSrv(*adminListen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAdmin, logf: log.Printf}))
+			newSrv(*adminListen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAdmin, logf: log.Printf, publish: pub}))
 	} else {
-		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf}))
+		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf, publish: pub}))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
@@ -195,6 +219,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != s.origin {
 		s.logf("origin recusado %q para %s", r.Header.Get("Origin"), user)
 		reply(w, http.StatusForbidden, "origin não aceito")
+		return
+	}
+	if strings.TrimPrefix(r.URL.Path, apiPrefix) == "publish" {
+		s.servePublish(w, r, user)
 		return
 	}
 	ct := strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0])

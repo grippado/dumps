@@ -29,7 +29,7 @@ func run(args []string) int {
 		fmt.Println(version)
 		return 0
 	case "capabilities":
-		fmt.Println("render serve apply prepare activate")
+		fmt.Println("render serve apply prepare activate publish-https")
 		return 0
 	case "render":
 		return renderCmd(args[1:])
@@ -50,7 +50,7 @@ func run(args []string) int {
 func usage() {
 	fmt.Fprintln(os.Stderr, "uso: dumpsd render --base-url <url> [--ga] [--no-lock] [--root <dir>]")
 	fmt.Fprintln(os.Stderr, "     dumpsd apply --base-url <url> [--root <dir>] <archive|unarchive|title|delete> <id>  (title lê o título do stdin)")
-	fmt.Fprintln(os.Stderr, "     dumpsd serve --base-url <url> --origin <url> [--auth access|tailscale|none] [--team <host> --aud <tag>] [--allow <login>]... [--listen <addr>] [--static --admin-listen <addr>] [--root <dir>]")
+	fmt.Fprintln(os.Stderr, "     dumpsd serve --base-url <url> --origin <url> [--auth access|tailscale|none] [--team <host> --aud <tag>] [--allow <login>]... [--listen <addr>] [--static --admin-listen <addr>] [--root <dir>] [--publish [--publish-max-bytes <n>] [--publish-max-unpacked <n>] [--publish-max-files <n>] [--publish-timeout <dur>]]")
 	fmt.Fprintln(os.Stderr, "     dumpsd prepare --dir <pasta> [--manifest <arquivo>]  (especificação JSON pelo stdin)")
 	fmt.Fprintln(os.Stderr, "     dumpsd activate --base-url <url> [--ga] [--root <dir>] <id>")
 	fmt.Fprintln(os.Stderr, "     dumpsd version")
