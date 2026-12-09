@@ -1,0 +1,99 @@
+# Threat model: organization pilot on Kubernetes
+
+**Status:** proposal. Nothing here is implemented. This page is the short threat model that comes before the preparation work, so each change can point at a decision instead of an opinion.
+
+It covers one deployment shape: a single organization runs dumps on its own Kubernetes platform, readers and publishers sign in with the organization's Google Workspace accounts, and `dump-this` publishes to the internal instance by default. It builds on [security.md](security.md), [auth.md](auth.md), [enterprise.md](enterprise.md) and the [roadmap proposal](enterprise-roadmap.md). Organization hostnames, tenants, group names and policies stay in private configuration, never in this repository.
+
+## What changes from today
+
+| Today | In the pilot |
+|-------|--------------|
+| Publish is ssh and rsync into a host | A pod has no ssh. Publishing needs an authenticated HTTPS path |
+| The only identity check in `dumpsd` is Cloudflare Access or Tailscale | Identity comes from the platform ingress and Google Workspace |
+| `dumpsd serve` refuses any non-loopback `--listen` | An ingress and kubelet probes cannot reach a pod's loopback |
+| State is a directory with `flock` | A persistent volume, one writer |
+| Readers are public unless an upstream gate exists | Every route, readers included, must sit behind the gate |
+
+## Assets
+
+1. The published HTML, which may be internal material.
+2. The right to publish, overwrite and delete dumps.
+3. The identity of who published what.
+4. The integrity of home, listing and manifests (one writer, atomic swaps).
+
+## Threats and decisions per surface
+
+### 1. Reading dumps and the home
+
+| Threat | Mitigation | Decision |
+|--------|------------|----------|
+| A route reaches `dumpsd` without passing the gate (second ingress, `NodePort`, a `Service` exposed by mistake) | One ingress rule covers the whole artifact host. A `NetworkPolicy` lets only the ingress controller reach the pod. Test with an unauthenticated `curl` against every host and expect a redirect to login or `401` | Required |
+| A Google account outside the organization signs in | The gate restricts by the verified hosted domain (`hd`) claim, never by email suffix | Required |
+| `--hidden` is read as privacy | Keep the existing rule: `--hidden` is not a boundary. The gate is | Document |
+| Readers of one team read another team's dumps | Not solved by SSO: all dumps share one origin ([security.md](security.md)). One instance per trust group | Accept for the pilot, one trust group |
+
+### 2. Admin API (`/_dumps/api/*`)
+
+| Threat | Mitigation | Decision |
+|--------|------------|----------|
+| Any pod in the cluster calls the API and sets `Origin` itself | `NetworkPolicy` so only the ingress reaches the pod, plus `dumpsd` verifying the caller itself, not trusting the network | Required |
+| `dumpsd` only verifies a Cloudflare Access JWT, so behind another gate it would verify nothing | New auth mode that verifies a signed OIDC or IAP style JWT: signature, `iss`, `aud`, `exp`, `nbf`, and `hd` for Workspace. Fail closed, as the Access mode does | Required, new mode |
+| Any signed-in employee can archive or delete any dump | Separate roles: reader, publisher, admin. Authorization from a group or an allowlist, because a successful Google login is not authorization | Required |
+
+### 3. Publish path without ssh
+
+| Threat | Mitigation | Decision |
+|--------|------------|----------|
+| A shell into the pod or `kubectl cp` becomes the publish route | Do not use them. Add a publish endpoint on `dumpsd` that takes a bundle over HTTPS and runs the same `prepare` and `activate` code | Required |
+| Long-lived shared credential leaks from agent configuration | Prefer a short-lived token tied to the user's Google identity. A service credential only for automation, scoped to publishing, rotated, never in a repository | Required |
+| Oversized or malformed bundle, path traversal | Reuse the id rules, symlink and path checks of `prepare` and `activate`. Add a size cap and a request timeout. Reject anything outside the id folder | Required |
+| Nobody knows who published | Record the authenticated publisher in the manifest and log each publish and delete | Required |
+| A publisher overwrites someone else's dump | Decide ownership: only the original publisher or an admin may republish an id | Open |
+
+### 4. The dump's own HTML (untrusted)
+
+| Threat | Mitigation | Decision |
+|--------|------------|----------|
+| A dump's JavaScript runs with the reader's gate session on the same origin, so it can fetch other dumps | Accepted today for trusted authors ([security.md](security.md)). Publish only HTML you wrote or trust | Accept, document |
+| The same script calls the publish or admin API with that session | Serve the API on a different origin from the dumps, as local mode already does. Authenticate it with a bearer token, not a cookie, and keep the exact `Origin` check | Required |
+| Third-party requests and analytics from a dump or the bar | Keep `DUMPS_GA_ID` empty and review external fonts and scripts in the organization's own policy | Required |
+
+### 5. Storage and runtime
+
+| Threat | Mitigation | Decision |
+|--------|------------|----------|
+| Two replicas, or an overlapping rolling update, run two writers on one volume | One replica, `Recreate` update strategy, `ReadWriteOnce` volume. `flock` protects one node, not a shared network filesystem | Required |
+| Loss of the volume | Scheduled volume snapshots and a restore test. Out of scope: S3 backend | Required |
+| Loopback-only bind blocks the ingress and probes | Choose one: a sidecar proxy in the pod that listens on the pod IP and forwards to loopback, or an explicit opt-in flag for a non-loopback bind that is only valid with an identity-verifying auth mode | Open |
+| The container image carries more than needed | Build from a tagged release, pin by digest, run as non-root with a read-only root filesystem, writable only on the volume. `dumpsd` is stdlib only and `CGO_ENABLED=0` | Required |
+
+### 6. The `dump-this` agent
+
+| Threat | Mitigation | Decision |
+|--------|------------|----------|
+| Internal material goes to a public or personal destination | The enterprise profile defaults to the internal instance. The fallbacks (the signed-in Claude account, ChatGPT Sites in Codex) are used only when their audience is verified as private to the organization, as [enterprise.md](enterprise.md) already says | Required |
+| The agent publishes with a personal account on a corporate machine | The skill uses the account already signed in and never switches accounts | Keep |
+| Destination, token or policy committed to a repository | Keep them in a private managed configuration or plugin overlay | Required |
+
+## Preparation work this derives
+
+Each item is one vertical slice, in an order that unblocks the next.
+
+1. **Publish over HTTPS.** A `dumpsd` endpoint that accepts a bundle and a CLI transport that uses it, end to end on a local instance, with size cap, timeout and the publisher recorded in the manifest.
+2. **Identity-verifying auth mode.** A mode that verifies a signed OIDC or IAP style JWT, including `hd`, with an allowlist or group for roles. Used by the admin API and the publish endpoint.
+3. **Container-ready listener.** Resolve the loopback question (sidecar or opt-in flag) and ship the image with probes on `/healthz`.
+4. **Kubernetes packaging.** Manifests for one replica, `Recreate`, a `ReadWriteOnce` volume, a `NetworkPolicy`, snapshots, and the values the platform needs, with the organization's values kept private.
+5. **`verify` behind a login.** Let `dumps verify` authenticate, so promotion checks work on a gated instance.
+6. **Enterprise profile for `dump-this`.** Default to the internal destination with the verified-audience fallbacks, shipped as a private overlay.
+
+## Open decisions
+
+- Who approves the pilot in the organization.
+- Whether publishers are everyone in the domain or a group.
+- Who may overwrite an existing id.
+- Sidecar or opt-in bind for the listener.
+- Whether one trust group per instance is enough for the pilot.
+
+## Not covered
+
+Bringing up the infrastructure, an S3 backend, native Google sign-in inside `dumpsd` (the roadmap proposal), and any change to the code. Those follow this page.
