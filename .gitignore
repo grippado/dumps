@@ -2,3 +2,4 @@
 server/dumpsd
 *.local
 .DS_Store
+server/server

@@ -67,7 +67,7 @@ Um manifest tem este formato:
 }
 ```
 
-`kind` é `file` ou `dir`. `source` é `cli` ou `agent`: `dumps publish --source agent` grava `agent`, e republicar sem a flag mantém o valor anterior. Manifests gravados antes de esse campo existir não têm `source`.
+`kind` é `file` ou `dir`. `source` é `cli` ou `agent`: `dumps publish --source agent` grava `agent`, e republicar sem a flag mantém o valor anterior. Manifests gravados antes de esse campo existir não têm `source`. Um dump publicado por HTTPS também tem `publisher`, a identidade que o modo de login devolveu (veja [Fluxo do publish por HTTPS](#fluxo-do-publish-por-https)).
 
 ## Fluxo do publish
 
@@ -85,9 +85,22 @@ Um manifest tem este formato:
 
 Se o CLI falhar ou for interrompido antes da ativação, um trap apaga os arquivos do staging e avisa que nada mudou. Se a conexão cair durante a ativação, o CLI sai com 4 em estado incerto e pede para conferir com `dumps list`.
 
+## Fluxo do publish por HTTPS
+
+Com `DUMPS_TRANSPORT=https` o CLI nunca encosta no ssh. Ele valida a origem e gera a miniatura como acima, e envia um único pedido `multipart/form-data` para `<DUMPS_ADMIN_ORIGIN>/_dumps/api/publish` com o `tar.gz` do conteúdo, a miniatura opcional e uma parte JSON `fields`.
+
+1. **Portões.** O servidor confere o login, o `POST`, o `Origin` exato e se o `serve --publish` está ligado (senão `404`). O upload tem teto de corpo, timeout total e timeout de ociosidade, definidos por pedido.
+2. **Receber e extrair.** As partes vão em streaming para uma pasta própria do pedido, `dumps-staging/.upload-*`, e o pacote é extraído ali, fora do lock, com as checagens listadas em [configuration.md](configuration.md#publicar-por-https).
+3. **Uma aquisição do lock.** Sob o lock, o servidor confere se a barra instalada existe (senão `409`), resolve o id (gerando um quando falta), lê o manifest anterior, monta ele mesmo o manifest e a spec do `prepare`, limpa sobras dos próprios nomes de staging, move o pacote para `dumps-staging/.pub-<id>` (não a pasta `<id>` que o publish por ssh usa), roda o `prepare` e depois ativa (o mesmo código de troca do ssh), com o mesmo backup e rollback.
+4. **Resposta.** `{"ok":true,"id","url","bytes"}`.
+
+A barra compartilhada `dumps/_/dumps-bar.js` nunca vem do pedido: ela roda dentro de todo dump, e uma credencial de publicação não pode conseguir trocá-la. O publish usa a barra já instalada, e o hash dela é o `?v=` da tag de script injetada. O manifest ganha um campo a mais, `publisher`, com a identidade autenticada; a home e a listagem não o mostram.
+
+`dumps list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `install-dumpsd`, `rollback-dumpsd` e `serve-local` ainda precisam de ssh e se recusam a rodar neste transporte.
+
 ## Escritor único e lock
 
-`render`, `activate` e toda ação do admin (`archive`, `unarchive`, `title`, `delete`) pegam um `flock` exclusivo em `dumps-meta/.render.lock` e esperam até 60 segundos. Isso serializa publicações e cliques de admin concorrentes. Home e listagem são gravadas num arquivo temporário na pasta de destino, sincronizadas e renomeadas, então o leitor nunca vê uma página pela metade. O `dumpsd` ignora SIGHUP, para que uma sessão ssh derrubada não o mate no meio da escrita.
+`render`, `activate`, o publish por HTTPS e toda ação do admin (`archive`, `unarchive`, `title`, `delete`) pegam um `flock` exclusivo em `dumps-meta/.render.lock` e esperam até 60 segundos. Isso serializa publicações e cliques de admin concorrentes. Home e listagem são gravadas num arquivo temporário na pasta de destino, sincronizadas e renomeadas, então o leitor nunca vê uma página pela metade. O `dumpsd` ignora SIGHUP, para que uma sessão ssh derrubada não o mate no meio da escrita.
 
 O `render --no-lock` existe para quem já segura o lock. Não use no dia a dia.
 
@@ -128,7 +141,8 @@ O servidor precisa de `rsync` e de `bin/dumpsd`. Ele não precisa de Go, Chrome 
 | 0 | ok |
 | 1 | Erro de uso ou de validação |
 | 2 | Caminho bloqueado (`DUMPS_BLOCKED_PATHS`) |
-| 3 | Servidor inalcançável |
-| 4 | Falha remota |
+| 3 | Servidor inalcançável. Com `DUMPS_TRANSPORT=https`: DNS, conexão ou TLS falharam, ou o tempo de conexão ou de TLS esgotou, então nada foi enviado |
+| 4 | Falha remota. Com https: o servidor recusou ou falhou, ou a conexão caiu depois de o envio começar (estado incerto, confira a listagem) |
+| 130 | Interrompido (Ctrl-C) num publish https; os arquivos temporários são removidos |
 
 `install-dumpsd` e `rollback-dumpsd` também saem com 5 quando o binário foi trocado mas o `version` final falhou. O `dumpsd apply` usa 5 (ação aplicada, mas home e listagem não foram regeneradas; rode `dumps regen`) e 6 (o dump não existe). O CLI traduz os dois em mensagens.

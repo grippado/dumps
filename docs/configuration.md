@@ -43,16 +43,54 @@ cli/dumps config
 | `DUMPS_TARGET` | `linux/arm64` | `GOOS/GOARCH` of the remote server for `install-dumpsd`. Ignored in local mode (uses this machine) |
 | `DUMPS_LISTEN` | `127.0.0.1:8090` | Address of `dumpsd serve`. Must be loopback. In `serve-local` it is the dumps listener |
 | `DUMPS_ADMIN_LISTEN` | `127.0.0.1:8091` | Admin listener of `dumps serve-local`. Must be loopback and on a different port than `DUMPS_LISTEN`. Not used by a service |
-| `DUMPS_ADMIN_ORIGIN` | empty | Exact origin of the admin page (for example `https://admin.example.com`). Required to install a service. `serve-local` falls back to `http://localhost:<DUMPS_ADMIN_LISTEN port>` |
+| `DUMPS_ADMIN_ORIGIN` | empty | Exact origin of the admin page (for example `https://admin.example.com`). Required to install a service, and it is the URL and `Origin` of the https publish. `serve-local` falls back to `http://localhost:<DUMPS_ADMIN_LISTEN port>` |
 | `DUMPS_AUTH` | `access` | Login mode of the installed service: `access` or `tailscale`. See [auth.md](auth.md). `none` is refused for a service, and `serve-local` always uses `none` by itself |
 | `DUMPS_ACCESS_TEAM` | empty | Cloudflare team domain (for example `yourteam.cloudflareaccess.com`). Required for `access` |
 | `DUMPS_ACCESS_AUD` | empty | Application Audience (AUD) tag of the admin Access app. Required for `access` |
 | `DUMPS_TAILSCALE_ALLOW` | empty | Space-separated logins allowed in `tailscale` mode. Empty allows any tailnet login |
 | `DUMPS_GA_ID` | empty | GA4 measurement ID (`G-XXXXXXX`). Empty disables analytics. Anything else is rejected. Starts with consent denied and shows an accept banner (see security.md) |
+| `DUMPS_TRANSPORT` | `ssh` | `ssh` (also the local mode) or `https`. With `https`, `publish` sends the bundle to `DUMPS_ADMIN_ORIGIN` instead of using ssh. See [Publishing over HTTPS](#publishing-over-https) |
+| `DUMPS_HTTPS_HEADERS_FILE` | empty | Path to a file with one HTTP header per line (for example the Cloudflare Access service token pair), sent with every https publish. Must be a regular file with mode `0600`. Required with `https`. The value is a path: the secrets never go in the config, in the arguments or in the output of `dumps config` |
+| `DUMPS_PUBLISH` | `off` | `on` adds `--publish` to the `dumpsd serve` command written by `install-dumpsd` and run by `serve-local`, so a service reinstall keeps the HTTPS publish endpoint. See [Publishing over HTTPS](#publishing-over-https). `install-dumpsd` and `rollback-dumpsd` read the value of the destination in use (`--to`): installing with `off` rewrites the unit without `--publish` and the endpoint answers `404` (the CLI warns when the installed unit still has the flag and prints `publish: on|off` at the end), `on` with `DUMPS_ADMIN_ORIGIN` on the same origin as `DUMPS_URL` is refused before anything is replaced, and `rollback-dumpsd` refuses to go back to a binary without `publish-https` while the unit has `--publish`. `serve-local` with `on` exposes the publish endpoint without a login on loopback (the CLI warns), and `DUMPS_SERVICE=none` ignores it |
 | `DUMPS_MACHINE` | `hostname -s` | Name recorded in the manifest and shown in the listing |
 | `DUMPS_CHROME` | auto-detect | Path to the Chrome or Chromium binary used for thumbnails |
 
 The values that go into the service (the resolved root, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD` and each login in `DUMPS_TAILSCALE_ALLOW`) may only contain letters, digits and `: / . _ @ -`. Spaces, quotes and any other character make `install-dumpsd` stop.
+
+### Publishing over HTTPS
+
+```text
+DUMPS_TRANSPORT=https
+DUMPS_URL=https://dumps.example.com
+DUMPS_ADMIN_ORIGIN=https://admin.example.com
+DUMPS_HTTPS_HEADERS_FILE=~/.config/dumps/access-token.headers
+```
+
+`dumps publish` builds a `tar.gz` of the content (the same validation, `DUMPS_BLOCKED_PATHS`, symlink checks, thumbnail, title and authors as over ssh; `.DS_Store`, `.git` and `._*` are left out) and posts it with `curl` to `$DUMPS_ADMIN_ORIGIN/_dumps/api/publish`, sending `Origin: $DUMPS_ADMIN_ORIGIN` and the headers of the file. `DUMPS_ADMIN_ORIGIN` must be the exact `--origin` of the server, and must be `https://` (plain `http://` is accepted only for `localhost` and `127.0.0.1`); `curl` runs with `-q`, `--proto` restricted to that scheme and `--max-redirs 0`, so a redirect is an error and a `.curlrc` is ignored. `-H @file` needs curl 7.55 or newer. The server needs `dumpsd serve --publish` ([serve](#serve)). The CLI needs `curl`, `jq`, `tar` and Chrome for the thumbnail, but not `ssh` or `rsync`.
+
+Only `publish`, `config`, `dest` and `install-agent` work on this transport. Every other verb (`list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `install-dumpsd`, `rollback-dumpsd`, `serve-local`) exits 1 with a message instead of reaching for ssh. A destination file can set `DUMPS_TRANSPORT=https` and does not need `DUMPS_HOST`.
+
+The headers file must have mode `0600` and hold only `Name: value` lines (LF line endings, no control characters). `Host`, `Origin`, `Content-Type`, `Content-Length`, `Transfer-Encoding` and `Expect` are refused; the CLI reports the line number and never prints a line.
+
+Exit codes: 0 published, 1 validation or a local failure (including `curl` failing to read the bundle or the headers file), 2 blocked path, 3 server unreachable (DNS, connect, connect timeout, TLS: nothing was sent), 4 refusal or failure by the server or a connection that dropped after the upload started (the state is then uncertain and the message points to the listing), 130 interrupted (Ctrl-C, the temporary files are removed). The upload is capped at 900 seconds (`--max-time`). The HTTP answers the CLI handles:
+
+| Status | Meaning in the message |
+|--------|------------------------|
+| 200 | Published. The URL must start with `DUMPS_URL/` |
+| 401, 403 | Credential or `Origin` refused |
+| 404 | `--publish` is not on at that address |
+| 408 | The upload was too slow or hit the total time |
+| 409 | The instance has no bar yet |
+| 413 | Over the size limits |
+| 415 | An old `dumpsd` without the endpoint |
+| 503 | Four publishes already running |
+| 3xx | Redirect, usually the Access login: the credential did not pass |
+| other 4xx | Refused, nothing changed |
+| 5xx and others | State uncertain, check the listing |
+
+`DUMPS_GA_ID` is ignored on this transport (the CLI warns): the GA4 snippet lives in the bar already installed on the server, and the home and listing re-rendered by an HTTPS publish keep loading it from there.
+
+A fresh instance has no `dumps/_/dumps-bar.js` and the endpoint never accepts one over HTTP, because the bar runs inside every dump. Install it once with an ssh publish (`dumps publish` over ssh writes it; `install-dumpsd` does not). A destination that only has the https transport cannot install it, so keep a second, ssh destination for the same instance. Shipping it in the container image is tracked separately.
 
 The CLI needs `bash`, `curl`, `jq`, `rsync`, `python3` and `ssh` (for remote hosts). `go` is needed for `install-dumpsd`.
 
@@ -195,7 +233,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and exits 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate publish-https`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and exits 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 
@@ -261,6 +299,34 @@ Without `--static`, one listener serves the API under `/_dumps/api/*` and `/heal
 With `--static`, there are two listeners. `--listen` serves only `dumps/`, and `--admin-listen` serves the listing at `/_dumps/` and the API. The API accepts only the admin origin.
 
 `GET /healthz` answers `ok` without authentication.
+
+#### Publishing over HTTPS
+
+`POST /_dumps/api/publish` is off unless `serve` starts with `--publish`. It is served by the API listener (and by the admin listener with `--static`), never by the public one. The checks run in the same order as the other actions (login, `POST`, exact `Origin`), then the endpoint takes its own limits instead of the 4 KiB JSON body.
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--publish` | off | Enable the endpoint. Refused at startup when `--origin` has the same origin as `--base-url` (it compares the two strings, scheme, host and port; it cannot see that two names reach the same place through a proxy). `DUMPS_PUBLISH=on` in the CLI config adds it to the service |
+| `--publish-max-bytes` | 67108864 (64 MiB) | Limit of the whole upload body (compressed). Over it: `413` |
+| `--publish-max-unpacked` | 268435456 (256 MiB) | Limit of the decompressed bytes. Over it: `413` |
+| `--publish-max-files` | 5000 | Limit of files and folders in the bundle. Over it: `413` |
+| `--publish-timeout` | 5m | Total time of one publish. A client that sends nothing for 30 seconds is cut as well (`408`) |
+
+The request is `multipart/form-data` with these parts, each at most once:
+
+- `fields`: JSON, unknown keys are refused. `title` (required), `kind` (`dir` or `file`, required), `source_name` (required), `id`, `title_explicit`, `authors` (up to 20 `{name, url}`, `url` optional and `http(s)`), `bar`, `footer`, `hidden`, `source` (`cli` or `agent`).
+- `content`: the `tar.gz`. It must have a regular `index.html` at the root. Only regular files and folders are accepted: symlinks, hardlinks, devices, fifos, absolute paths, `..`, and entries named `.DS_Store`, `.git` or starting with `._` are refused with `400`. Modes are normalised to `0644` and `0755`. For `kind` `file` the bundle must hold only `index.html`.
+- `thumb`: optional JPEG, up to 2 MiB.
+
+The server never takes `version`, `url`, `bytes`, `created`, `updated`, `machine` or `publisher` from the request (sending them is a `400`). It derives them, plus the id when `id` is absent (10 characters of `a-z2-7`), and merges `created`, `archived`, `title_locked` and `source` from the previous manifest the same way `dumps publish` does. The bar version is the hash of the bar file already installed. `machine` is `https`. `publisher` is the identity the login mode returned: the email of the Access token, `service:<common_name>` for a service token, or the Tailscale login. A request with no usable identity is refused with `403`.
+
+The answer is `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` means the instance has no bar yet. 
+
+Statuses: `200` published, `400` bad bundle or fields, `403` login, identity or `Origin` refused, `404` `--publish` is off, `405` not a `POST`, `408` upload too slow or over the total time, `409` no bar installed yet, `413` over a size limit, `415` not `multipart/form-data`, `500` server failure (also when the response writer cannot apply per-request deadlines, in which case nothing is published), `503` with `Retry-After: 5` when four publishes are already running.
+
+The bundle is extracted outside the lock into a per-request folder, and the swap into `dumps/<id>` runs under one lock acquisition, so two uploads of the same id serialise and the last one wins as a whole. The HTTPS publish stages under its own names (`dumps-staging/.pub-<id>` and its `.tmp` files), so it never touches the staging of an ssh publish of the same id.
+
+Any identity the login mode accepts can overwrite any existing id: there is no per-dump ownership, and `publisher` becomes whoever uploaded last.
 
 ## Makefile
 

@@ -28,11 +28,31 @@ O dumps é um publicador auto-hospedado de HTML estático. O listener de artefat
 | Quem forja um JWT | Nada | Assinar com a chave da Cloudflare. `alg: none` e `HS256` são recusados |
 | Um token de outro app do Access, do mesmo time | Nada | Passar na checagem de `aud` |
 | Um token expirado, ou de outro time | Nada | Passar nas checagens de `exp` e `iss` |
-| Um usuário logado e permitido pela sua policy | Arquivar, desarquivar, renomear e apagar qualquer dump | Publicar nem alterar conteúdo (isso exige ssh no servidor), nem executar comandos |
+| Um usuário logado e permitido pela sua policy | Arquivar, desarquivar, renomear e apagar qualquer dump. Com `serve --publish` ligado, também publicar ou substituir qualquer dump | Publicar nem alterar conteúdo enquanto `--publish` está desligado (isso exige ssh no servidor), nem executar comandos |
 | JavaScript dentro de um dump, no modo local | Ler os outros dumps da origem dos dumps | Chamar a API do admin (o `Origin` dele não é o da origem do admin, e o listener dos dumps não tem API) |
 | Um usuário ssh com a sua chave | Tudo | |
 
 Dumps arquivados somem da home, mas podem ser lidos por qualquer pessoa que alcance o host de artefatos e tenha o link. `--hidden` serve para revisão, não para privacidade; o link fica no ar assim que a publicação termina. Use uma barreira externa de SSO ou VPN para material interno e `dumps rm` para tirar um dump do ar.
+
+## Publicar por HTTPS
+
+O `POST /_dumps/api/publish` permite que um login publique sem ssh, por isso fica **desligado por padrão**: a linha acima ("não publica") só vale enquanto o `serve --publish` está desligado. Ligue apenas para logins em quem você confiaria com ssh no servidor, porque quem publica pode substituir qualquer dump pelo id e gravar qualquer HTML que a origem dos dumps vai servir.
+
+| Ameaça | O que impede |
+|--------|--------------|
+| O JavaScript de um dump chama o endpoint com a sessão do admin | O `serve` recusa subir com `--publish` quando `--origin` tem a mesma origem (esquema, host e porta) que `--base-url`, e a checagem exata de `Origin` vale como em toda ação. Ponha o admin noutro hostname |
+| O listener público expõe o endpoint | O endpoint existe só nos listeners da API e do admin, nunca no público |
+| Um caminho escapa do pacote (`../`, caminho absoluto, symlink, hardlink) | A extração aceita só arquivos comuns e pastas, recusa `..` e nomes absolutos, cria arquivos com `O_EXCL` numa pasta nova de cada pedido e nunca segue nem cria links |
+| Uma bomba de descompressão ou uma enxurrada de entradas | Tetos no corpo comprimido, nos bytes descomprimidos, no número de entradas e no tempo total, mais um timeout de ociosidade e no máximo quatro publicações ao mesmo tempo |
+| A barra é trocada por uma credencial de publicação | A barra nunca vem do pedido. O publish usa a barra instalada, e um `<id>.bar.tmp` antigo é removido antes da troca. Instância nova sem barra responde `409` |
+| O cliente forja `url`, `version`, `bytes`, `created`, `machine` ou `publisher` | Não são aceitos: chave desconhecida em `fields` é `400`, e o servidor os deriva |
+| Uma publicação sem autor | A identidade que o modo de login devolveu é gravada como `publisher` no manifest; identidade vazia é recusada com `403`. Em service tokens do Access o e-mail vem vazio, então usa-se `service:<common_name>` |
+| O `tar` do macOS acrescenta `._*` (AppleDouble) ou `.DS_Store` | O servidor recusa com uma dica, e o CLI os deixa de fora (`COPYFILE_DISABLE=1`) |
+| O arquivo de credencial vaza | Só o `curl` o lê, por um caminho em `DUMPS_HTTPS_HEADERS_FILE`; o CLI recusa se o modo não for `0600`, e o valor nunca aparece nos argumentos nem no `dumps config` |
+
+Três limites a conhecer. Qualquer identidade que o modo de login aceite pode sobrescrever qualquer id existente, e o `publisher` passa a nomear quem enviou por último. A única defesa de CSRF deste endpoint é a checagem exata de `Origin` (mais o login), e a recusa na partida compara só as strings de `--origin` e `--base-url`, então não detecta dois nomes que chegam à mesma origem por um proxy. Service tokens são gravados como `service:<common_name>`, e um pedido sem identidade é recusado. `DUMPS_PUBLISH=on` mantém a flag quando o `install-dumpsd` reescreve o serviço; deixe desligado onde a política é publicar só por ssh.
+
+Quem publica tem a confiança do conteúdo do dump: a barra e o rodapé injetados não são fronteira de segurança ([abaixo](#html-de-terceiros-divide-a-sua-origem)). Tokens por pessoa e autorização mais fina ficam para trabalhos seguintes; este endpoint reaproveita o modo de login e registra quem publicou.
 
 ## HTML de terceiros divide a sua origem
 

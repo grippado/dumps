@@ -29,7 +29,7 @@ As chaves de assinatura vêm de `https://<time>/cdn-cgi/access/certs` e ficam em
 - Se a renovação falhar, as chaves em cache continuam valendo por até 24 horas depois da última busca bem-sucedida. Depois disso, todo pedido é negado.
 - Um `kid` desconhecido é negado.
 
-A claim `email` só serve para rotular linhas de log. Não é checagem de autorização: quem pode entrar é decidido pela policy do Access. Veja [exposure/cloudflare.md](exposure/cloudflare.md).
+A claim `email` (ou `common_name`, em service tokens que não têm e-mail) rotula linhas de log e é gravada como `publisher` no manifest de um dump publicado por HTTPS. Não é checagem de autorização: quem pode entrar é decidido pela policy do Access. Veja [exposure/cloudflare.md](exposure/cloudflare.md).
 
 ## tailscale
 
