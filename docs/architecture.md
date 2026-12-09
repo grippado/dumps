@@ -67,7 +67,7 @@ A manifest looks like this:
 }
 ```
 
-`kind` is `file` or `dir`. `source` is `cli` or `agent`: `dumps publish --source agent` stores `agent`, and a republish without the flag keeps the previous value. Manifests written before this field existed have no `source`.
+`kind` is `file` or `dir`. `source` is `cli` or `agent`: `dumps publish --source agent` stores `agent`, and a republish without the flag keeps the previous value. Manifests written before this field existed have no `source`. A dump published over HTTPS also has `publisher`, the identity the login mode returned (see [Publish flow over HTTPS](#publish-flow-over-https)).
 
 ## Publish flow
 
@@ -85,9 +85,22 @@ A manifest looks like this:
 
 If the CLI fails or is interrupted before activation, a trap removes the staging files and prints that nothing changed. If the connection drops during activation, the CLI exits 4 with an uncertain state and asks you to check with `dumps list`.
 
+## Publish flow over HTTPS
+
+With `DUMPS_TRANSPORT=https` the CLI never touches ssh. It validates the source and builds the thumbnail as above, then sends one `multipart/form-data` request to `<DUMPS_ADMIN_ORIGIN>/_dumps/api/publish` with the `tar.gz` of the content, the optional thumbnail and a JSON `fields` part.
+
+1. **Gates.** The server checks the login, `POST`, the exact `Origin`, and that `serve --publish` is on (otherwise `404`). The upload has a body cap, a total timeout and an idle timeout, set per request.
+2. **Receive and extract.** The parts are streamed to a per-request folder `dumps-staging/.upload-*`, then the bundle is extracted there, outside the lock, with the checks listed in [configuration.md](configuration.md#publishing-over-https).
+3. **One lock acquisition.** Under the lock the server checks that the installed bar exists (`409` otherwise), resolves the id (generating one when absent), reads the previous manifest, builds the manifest and the `prepare` spec itself, clears stale staging files of that id, moves the bundle into `dumps-staging/<id>`, runs `prepare`, then `activate` (the same code as over ssh) with the same backup and rollback.
+4. **Answer.** `{"ok":true,"id","url","bytes"}`.
+
+The shared bar `dumps/_/dumps-bar.js` is never taken from the request: it runs inside every dump, and a publisher credential must not be able to replace it. The publish uses the bar already installed, and its hash is the `?v=` of the injected script tag. The manifest gets one extra field, `publisher`, with the authenticated identity; the home and the listing do not show it.
+
+`dumps list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `install-dumpsd`, `rollback-dumpsd` and `serve-local` still need ssh and refuse to run on this transport.
+
 ## Single writer and the lock
 
-`render`, `activate`, and every admin action (`archive`, `unarchive`, `title`, `delete`) take an exclusive `flock` on `dumps-meta/.render.lock` and wait up to 60 seconds. This serializes concurrent publishes and admin clicks. Home and listing are written to a temporary file in the target directory, synced and renamed, so a reader never sees a half-written page. `dumpsd` ignores SIGHUP so a dropped ssh session does not kill it mid-write.
+`render`, `activate`, the HTTPS publish and every admin action (`archive`, `unarchive`, `title`, `delete`) take an exclusive `flock` on `dumps-meta/.render.lock` and wait up to 60 seconds. This serializes concurrent publishes and admin clicks. Home and listing are written to a temporary file in the target directory, synced and renamed, so a reader never sees a half-written page. `dumpsd` ignores SIGHUP so a dropped ssh session does not kill it mid-write.
 
 `render --no-lock` exists for callers that already hold the lock. Do not use it day to day.
 

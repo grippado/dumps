@@ -43,16 +43,35 @@ cli/dumps config
 | `DUMPS_TARGET` | `linux/arm64` | `GOOS/GOARCH` do servidor remoto para o `install-dumpsd`. Ignorado no modo local (usa a própria máquina) |
 | `DUMPS_LISTEN` | `127.0.0.1:8090` | Endereço do `dumpsd serve`. Precisa ser loopback. No `serve-local` é o listener dos dumps |
 | `DUMPS_ADMIN_LISTEN` | `127.0.0.1:8091` | Listener do admin no `dumps serve-local`. Precisa ser loopback e numa porta diferente de `DUMPS_LISTEN`. Não é usado por serviço |
-| `DUMPS_ADMIN_ORIGIN` | vazio | Origem exata da página do admin (por exemplo `https://admin.example.com`). Obrigatória para instalar um serviço. O `serve-local` usa `http://localhost:<porta de DUMPS_ADMIN_LISTEN>` quando está vazia |
+| `DUMPS_ADMIN_ORIGIN` | vazio | Origem exata da página do admin (por exemplo `https://admin.example.com`). Obrigatória para instalar um serviço, e é a URL e o `Origin` do publish por https. O `serve-local` usa `http://localhost:<porta de DUMPS_ADMIN_LISTEN>` quando está vazia |
 | `DUMPS_AUTH` | `access` | Modo de login do serviço instalado: `access` ou `tailscale`. Veja [auth.md](auth.md). `none` é recusado para serviço, e o `serve-local` sempre usa `none` por conta própria |
 | `DUMPS_ACCESS_TEAM` | vazio | Domínio do time no Cloudflare (por exemplo `seutime.cloudflareaccess.com`). Obrigatório com `access` |
 | `DUMPS_ACCESS_AUD` | vazio | Tag Application Audience (AUD) do app do admin no Access. Obrigatória com `access` |
 | `DUMPS_TAILSCALE_ALLOW` | vazio | Logins permitidos com `tailscale`, separados por espaço. Vazio aceita qualquer login do tailnet |
 | `DUMPS_GA_ID` | vazio | ID de medição do GA4 (`G-XXXXXXX`). Vazio desliga. Qualquer outro valor é recusado. Começa com consentimento negado e mostra um banner de aceite (ver security.md) |
+| `DUMPS_TRANSPORT` | `ssh` | `ssh` (também o modo local) ou `https`. Com `https`, o `publish` envia o pacote para `DUMPS_ADMIN_ORIGIN` em vez de usar ssh. Veja [Publicar por HTTPS](#publicar-por-https) |
+| `DUMPS_HTTPS_HEADERS_FILE` | vazio | Caminho de um arquivo com um cabeçalho HTTP por linha (por exemplo o par do service token do Cloudflare Access), enviado em todo publish por https. Precisa ser arquivo comum com modo `0600`. Obrigatório com `https`. O valor é um caminho: os segredos nunca vão na config, nos argumentos nem na saída do `dumps config` |
 | `DUMPS_MACHINE` | `hostname -s` | Nome gravado no manifest e mostrado na listagem |
 | `DUMPS_CHROME` | detecção automática | Caminho do Chrome ou Chromium usado nas miniaturas |
 
 Os valores que vão para o serviço (a raiz resolvida, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD` e cada login de `DUMPS_TAILSCALE_ALLOW`) só podem ter letras, números e `: / . _ @ -`. Espaços, aspas e qualquer outro caractere fazem o `install-dumpsd` parar.
+
+### Publicar por HTTPS
+
+```text
+DUMPS_TRANSPORT=https
+DUMPS_URL=https://dumps.example.com
+DUMPS_ADMIN_ORIGIN=https://admin.example.com
+DUMPS_HTTPS_HEADERS_FILE=~/.config/dumps/access-token.headers
+```
+
+O `dumps publish` monta um `tar.gz` do conteúdo (a mesma validação, `DUMPS_BLOCKED_PATHS`, checagem de symlinks, miniatura, título e autores do ssh; `.DS_Store`, `.git` e `._*` ficam de fora) e o envia com `curl` para `$DUMPS_ADMIN_ORIGIN/_dumps/api/publish`, com `Origin: $DUMPS_ADMIN_ORIGIN` e os cabeçalhos do arquivo. `DUMPS_ADMIN_ORIGIN` precisa ser exatamente o `--origin` do servidor. O servidor precisa do `dumpsd serve --publish` ([serve](#serve)). O CLI precisa de `curl`, `jq`, `tar` e Chrome para a miniatura, mas não de `ssh` nem de `rsync`.
+
+Neste transporte só funcionam `publish`, `config`, `dest` e `install-agent`. Todos os outros verbos (`list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `install-dumpsd`, `rollback-dumpsd`, `serve-local`) terminam com saída 1 e uma mensagem, sem tentar ssh. Um arquivo de destino pode definir `DUMPS_TRANSPORT=https` e não precisa de `DUMPS_HOST`.
+
+Códigos de saída: 0 publicado, 1 validação, 2 caminho bloqueado, 3 servidor inalcançável (sem resposta HTTP), 4 recusa ou falha do servidor (a mensagem diz qual: `404` publicação não habilitada nesse endereço, `403` credencial ou origem recusada, `409` a instância ainda não tem a barra, `413` acima dos limites de tamanho, `415` um `dumpsd` antigo).
+
+Uma instância nova não tem `dumps/_/dumps-bar.js` e o endpoint nunca aceita a barra por HTTP, porque ela roda dentro de todo dump. Instale-a uma vez com um publish por ssh (o `dumps publish` por ssh a grava). Levá-la na imagem do contêiner é um item separado.
 
 O CLI depende de `bash`, `curl`, `jq`, `rsync`, `python3` e `ssh` (para hosts remotos). O `go` é necessário para o `install-dumpsd`.
 
@@ -194,7 +213,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` imprime `render serve apply prepare activate`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e termina com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
+`capabilities` imprime `render serve apply prepare activate publish-https`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e termina com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
 
 ### render
 
@@ -260,6 +279,30 @@ Sem `--static`, um listener serve a API em `/_dumps/api/*` e o `/healthz`, e qua
 Com `--static`, são dois listeners. O `--listen` serve só `dumps/`, e o `--admin-listen` serve a listagem em `/_dumps/` e a API. A API só aceita a origem do admin.
 
 O `GET /healthz` responde `ok` sem login.
+
+#### Publicar por HTTPS
+
+O `POST /_dumps/api/publish` fica desligado, a não ser que o `serve` suba com `--publish`. Ele é servido pelo listener da API (e pelo listener do admin com `--static`), nunca pelo público. As checagens seguem a mesma ordem das outras ações (login, `POST`, `Origin` exato), e só então o endpoint usa os próprios limites em vez do corpo JSON de 4 KiB.
+
+| Flag | Padrão | Significado |
+|------|--------|-------------|
+| `--publish` | desligada | Liga o endpoint. Recusada na partida quando `--origin` tem a mesma origem que `--base-url` |
+| `--publish-max-bytes` | 67108864 (64 MiB) | Limite do corpo inteiro do upload (comprimido). Acima: `413` |
+| `--publish-max-unpacked` | 268435456 (256 MiB) | Limite dos bytes descomprimidos. Acima: `413` |
+| `--publish-max-files` | 5000 | Limite de arquivos e pastas no pacote. Acima: `413` |
+| `--publish-timeout` | 5m | Tempo total de um publish. Cliente que fica 30 segundos sem enviar nada também é cortado (`408`) |
+
+O pedido é `multipart/form-data` com estas partes, cada uma no máximo uma vez:
+
+- `fields`: JSON, chave desconhecida é recusada. `title` (obrigatório), `kind` (`dir` ou `file`, obrigatório), `source_name` (obrigatório), `id`, `title_explicit`, `authors` (até 20 `{name, url}`, `url` opcional e `http(s)`), `bar`, `footer`, `hidden`, `source` (`cli` ou `agent`).
+- `content`: o `tar.gz`. Precisa ter um `index.html` comum na raiz. Só arquivos comuns e pastas: symlink, hardlink, device, fifo, caminho absoluto, `..` e entradas chamadas `.DS_Store`, `.git` ou começando com `._` são recusados com `400`. Os modos são normalizados para `0644` e `0755`. Com `kind` `file`, o pacote só pode ter o `index.html`.
+- `thumb`: JPEG opcional, até 2 MiB.
+
+O servidor nunca lê `version`, `url`, `bytes`, `created`, `updated`, `machine` nem `publisher` do pedido (enviar é `400`). Ele os deriva, junto do id quando `id` falta (10 caracteres de `a-z2-7`), e mescla `created`, `archived`, `title_locked` e `source` do manifest anterior do mesmo jeito que o `dumps publish`. A versão da barra é o hash do arquivo da barra já instalado. `machine` é `https`. `publisher` é a identidade que o modo de login devolveu: o e-mail do token do Access, o `common_name` num service token, ou o login do Tailscale. Pedido sem identidade utilizável é recusado com `403`.
+
+A resposta é `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` significa que a instância ainda não tem a barra. `503` significa que já há quatro publicações em andamento.
+
+O pacote é extraído fora do lock, numa pasta própria de cada pedido, e a troca para `dumps/<id>` roda numa única aquisição do lock: dois uploads do mesmo id se serializam e o último vence inteiro.
 
 ## Makefile
 

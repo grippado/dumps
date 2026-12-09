@@ -28,11 +28,29 @@ dumps is a self-hosted publisher for static HTML. Its artifact listener has no b
 | Someone who forges a JWT | Nothing | Sign with the Cloudflare key. `alg: none` and `HS256` are rejected |
 | A token from another Access app of the same team | Nothing | Pass the `aud` check |
 | An expired token, or one from another team | Nothing | Pass the `exp` and `iss` checks |
-| A logged-in user who is allowed by your policy | Archive, unarchive, rename, delete any dump | Publish or change content (that needs ssh to the server), run commands |
+| A logged-in user who is allowed by your policy | Archive, unarchive, rename, delete any dump. With `serve --publish` on, also publish or replace any dump | Publish or change content while `--publish` is off (that needs ssh to the server), run commands |
 | JavaScript inside a dump, in local mode | Read the other dumps on the dumps origin | Call the admin API (its `Origin` is not the admin origin, and the dumps listener has no API) |
 | An ssh user with your key | Everything | |
 
 Archived dumps are hidden from the home but are readable by anyone who can reach the artifact host and has the link. `--hidden` is for review, not privacy; the link is live as soon as the publish ends. Use an upstream SSO or VPN gate for internal material, and use `dumps rm` to take a dump offline.
+
+## Publishing over HTTPS
+
+`POST /_dumps/api/publish` lets a login publish without ssh, so it is **off by default**: the row above ("cannot publish") is true only while `serve --publish` is off. Turn it on only for logins you would trust with ssh to the server, because a publisher can replace any dump by id and write any HTML the dumps origin will serve.
+
+| Threat | What stops it |
+|--------|---------------|
+| A dump's JavaScript calls the endpoint with the admin session | `serve` refuses to start with `--publish` when `--origin` has the same origin (scheme, host, port) as `--base-url`, and the exact `Origin` check applies as for every action. Put the admin on another hostname |
+| The public listener exposes the endpoint | The endpoint exists only on the API and admin listeners, never on the public one |
+| A path escapes the bundle (`../`, absolute paths, symlinks, hardlinks) | Extraction accepts only regular files and folders, rejects `..` and absolute names, creates files with `O_EXCL` inside a fresh per-request folder and never follows or creates links |
+| A decompression bomb or a flood of entries | Caps on the compressed body, the decompressed bytes, the entry count and the total time, plus an idle timeout and at most four publishes at once |
+| The bar is replaced by a publisher credential | The bar is never taken from the request. A publish uses the installed bar, and a stale `<id>.bar.tmp` is removed before the swap. A fresh instance without a bar answers `409` |
+| The client forges `url`, `version`, `bytes`, `created`, `machine` or `publisher` | They are not accepted: unknown keys in `fields` are a `400`, and the server derives them |
+| A publish is attributed to nobody | The identity the login mode returned is recorded as `publisher` in the manifest; an empty identity is refused with `403`. For Access service tokens the email claim is empty, so `common_name` is used |
+| macOS `tar` adds `._*` AppleDouble files or `.DS_Store` | The server refuses them with a hint, and the CLI leaves them out (`COPYFILE_DISABLE=1`) |
+| The credential file leaks | It is only read by `curl`, through a path in `DUMPS_HTTPS_HEADERS_FILE`; the CLI refuses it unless its mode is `0600`, and the value never appears in the arguments or in `dumps config` |
+
+A publisher is trusted with the content of the dump: the injected bar and footer are not a security boundary ([below](#third-party-html-shares-your-origin)). Per-user tokens and finer authorization belong to later work; this endpoint reuses the login mode and records who published.
 
 ## Third-party HTML shares your origin
 
