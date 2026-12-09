@@ -1,6 +1,7 @@
 # Enterprise roadmap proposal: object storage and Google Workspace
 
 **Status:** proposal. Neither an S3 backend nor native Google sign-in is implemented in dumps today.
+The [organization pilot threat model](threat-model-org-pilot.md) lists the threats and preparation work for a Kubernetes deployment.
 
 This proposal extends the current self-hosted Enterprise workflow with durable object storage and
 organization-controlled access. The two capabilities can be delivered independently.
