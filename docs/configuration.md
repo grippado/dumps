@@ -299,7 +299,7 @@ Without `--static`, one listener serves the API under `/_dumps/api/*` and `/heal
 
 With `--static`, there are two listeners. `--listen` serves only `dumps/`, and `--admin-listen` serves the listing at `/_dumps/` and the API. The API accepts only the admin origin.
 
-`GET /healthz` answers `ok` without authentication. It sits before the auth gate, accepts only `GET`, returns no version and never touches `--root`, so it is safe for container probes.
+`GET /healthz` answers `ok` without authentication. It sits before the auth gate, accepts only `GET`, returns no version and never touches `--root`, so it is safe for container liveness probes. It does not show that the volume is mounted, and in `--static` it shadows a dump with id `healthz`. `--admin-listen` without `--static` is validated but ignored.
 
 #### Publishing over HTTPS
 

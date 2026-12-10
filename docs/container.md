@@ -1,6 +1,6 @@
 # Running in a container
 
-The `Dockerfile` at the repo root builds `dumpsd` into a minimal image: a static binary (`CGO_ENABLED=0`, standard library only) on a distroless `static` base, both pinned by digest. It runs as the numeric user `65532`, has no shell and needs a read-only root filesystem. `dumpsd` writes only under `--root`, which is the `/data` volume.
+The `Dockerfile` at the repo root builds `dumpsd` into a minimal image: a static binary (`CGO_ENABLED=0`, standard library only) on a distroless `static` base, both pinned by digest. It runs as the numeric user `65532`, has no shell and is meant to run with a read-only root filesystem. `dumpsd` writes only under `--root`, which is the `/data` volume.
 
 The image is built for `linux/amd64` and `linux/arm64`. A pull request only builds it, without pushing. A `vX.Y.Z` tag runs `make check`, builds again, pushes to `ghcr.io/<owner>/dumps` and prints the digest in the run summary. Deploy by digest, not by tag.
 
@@ -19,7 +19,11 @@ The modes that verify identity are listed in one place in the code (`identityAut
 
 ## Probes
 
-`GET /healthz` answers `200` with `ok` and is answered before the auth gate, so it needs no login and carries no version, dump or path. It answers only `GET`, reads nothing from disk and never touches `--root`. Use it for the readiness and liveness probes.
+`GET /healthz` answers `200` with `ok` and is answered before the auth gate, so it needs no login and carries no version, dump or path. It answers only `GET`, reads nothing from disk and never touches `--root`. It is a liveness signal only: it says the process answers, not that the volume is mounted or writable, so a detached volume still returns `200`. It is not a readiness check, and the manifest below uses it for liveness only.
+
+In `--static` mode an exact `GET /healthz` is answered by the probe before any file lookup, so it shadows a dump whose id is `healthz`. Do not use that id there.
+
+`--admin-listen` outside `--static` is validated (loopback unless `--listen-any`) but ignored: only `--listen` is bound.
 
 With the sidecar pattern the kubelet reaches the pod IP, not loopback, so the proxy has to forward `/healthz` (and only it) without login. With `--listen-any` the kubelet reaches `dumpsd` directly.
 
@@ -66,11 +70,6 @@ spec:
           ports:
             - name: http
               containerPort: 8090
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: http
-            periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /healthz
@@ -103,7 +102,7 @@ spec:
       storage: 10Gi
 ```
 
-In this form `dumpsd` keeps the default `--listen 127.0.0.1:8090`, the probes target the `http` port through the pod IP and therefore need the proxy to forward `/healthz`, and the proxy container is whatever your platform uses to terminate login (its configuration is not part of this repository). To drop the sidecar, add `--listen=0.0.0.0:8090` and `--listen-any` to `args`, keep `--auth=access`, and let a `NetworkPolicy` and the ingress decide who reaches the port: every route except `/healthz` still verifies the Access token, but the port is then reachable by anything that can route to the pod.
+In this form `dumpsd` keeps the default `--listen 127.0.0.1:8090`, the liveness probe targets the `http` port through the pod IP and therefore need the proxy to forward `/healthz`, and the proxy container is whatever your platform uses to terminate login (its configuration is not part of this repository). To drop the sidecar, add `--listen=0.0.0.0:8090` and `--listen-any` to `args`, keep `--auth=access`, and let a `NetworkPolicy` and the ingress decide who reaches the port: every route except `/healthz` still verifies the Access token, but the port is then reachable by anything that can route to the pod.
 
 Build and run the image by hand:
 
@@ -115,4 +114,4 @@ docker build --build-arg VERSION=dev -t dumpsd:local .
 docker run --rm --read-only -v dumps-data:/data -p 127.0.0.1:8090:8090 dumpsd:local --base-url=https://dumps.example.com --origin=https://admin.example.com --auth=access --team=team.example.com --aud=tag --listen=0.0.0.0:8090 --listen-any
 ```
 
-The image does not carry the `dumps` CLI. Publishing into a container is the HTTPS transport (`--publish`), which needs an identity-verifying mode on the API listener.
+The image does not carry the `dumps` CLI. The [threat model](threat-model-org-pilot.md) recommends publishing into a container over the HTTPS transport (`--publish`) with an identity-verifying mode on the API listener; the server does not enforce that combination.

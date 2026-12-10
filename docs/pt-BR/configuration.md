@@ -298,7 +298,7 @@ Sem `--static`, um listener serve a API em `/_dumps/api/*` e o `/healthz`, e qua
 
 Com `--static`, são dois listeners. O `--listen` serve só `dumps/`, e o `--admin-listen` serve a listagem em `/_dumps/` e a API. A API só aceita a origem do admin.
 
-O `GET /healthz` responde `ok` sem login. Ele fica antes do portão de auth, aceita só `GET`, não devolve versão e nunca toca o `--root`, então serve para probes de contêiner.
+O `GET /healthz` responde `ok` sem login. Ele fica antes do portão de auth, aceita só `GET`, não devolve versão e nunca toca o `--root`, então serve para probes de liveness de contêiner. Ele não mostra que o volume está montado, e no `--static` sombreia um dump de id `healthz`. O `--admin-listen` sem `--static` é validado, mas ignorado.
 
 #### Publicar por HTTPS
 

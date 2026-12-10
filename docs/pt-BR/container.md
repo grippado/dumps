@@ -1,6 +1,6 @@
 # Rodando em contêiner
 
-O `Dockerfile` na raiz do repo constrói o `dumpsd` numa imagem mínima: um binário estático (`CGO_ENABLED=0`, só biblioteca padrão) sobre uma base distroless `static`, as duas fixadas por digest. Ele roda com o usuário numérico `65532`, não tem shell e precisa de sistema de arquivos raiz somente leitura. O `dumpsd` grava só sob `--root`, que é o volume `/data`.
+O `Dockerfile` na raiz do repo constrói o `dumpsd` numa imagem mínima: um binário estático (`CGO_ENABLED=0`, só biblioteca padrão) sobre uma base distroless `static`, as duas fixadas por digest. Ele roda com o usuário numérico `65532`, não tem shell e é pensada para rodar com sistema de arquivos raiz somente leitura. O `dumpsd` grava só sob `--root`, que é o volume `/data`.
 
 A imagem sai para `linux/amd64` e `linux/arm64`. Uma pull request só constrói, sem publicar. Uma tag `vX.Y.Z` roda o `make check`, constrói de novo, publica em `ghcr.io/<owner>/dumps` e imprime o digest no resumo da execução. Implante por digest, não por tag.
 
@@ -19,7 +19,11 @@ O `--listen-any` não muda mais nada. A API admin e o endpoint de publicação c
 
 ## Probes
 
-O `GET /healthz` responde `200` com `ok` e é atendido antes do portão de auth, então não pede login e não traz versão, dump nem caminho. Ele responde só a `GET`, não lê nada do disco e nunca toca o `--root`. Use-o nas probes de readiness e liveness.
+O `GET /healthz` responde `200` com `ok` e é atendido antes do portão de auth, então não pede login e não traz versão, dump nem caminho. Ele responde só a `GET`, não lê nada do disco e nunca toca o `--root`. Ele é só um sinal de liveness: diz que o processo responde, não que o volume está montado ou gravável, então um volume desmontado ainda devolve `200`. Não é checagem de readiness, e o manifesto abaixo o usa só para liveness.
+
+No modo `--static`, um `GET /healthz` exato é atendido pelo probe antes de qualquer busca de arquivo, então ele sombreia um dump de id `healthz`. Não use esse id ali.
+
+O `--admin-listen` fora do `--static` é validado (loopback, a menos que `--listen-any`), mas ignorado: só o `--listen` é aberto.
 
 No padrão sidecar o kubelet alcança o IP do pod, não o loopback, então o proxy precisa encaminhar `/healthz` (e só ele) sem login. Com o `--listen-any` o kubelet alcança o `dumpsd` direto.
 
@@ -66,11 +70,6 @@ spec:
           ports:
             - name: http
               containerPort: 8090
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: http
-            periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /healthz
@@ -103,7 +102,7 @@ spec:
       storage: 10Gi
 ```
 
-Nesta forma o `dumpsd` mantém o `--listen 127.0.0.1:8090` padrão, as probes apontam para a porta `http` pelo IP do pod e por isso exigem que o proxy encaminhe o `/healthz`, e o contêiner `proxy` é o que a sua plataforma usa para terminar o login (a configuração dele não faz parte deste repositório). Para dispensar o sidecar, acrescente `--listen=0.0.0.0:8090` e `--listen-any` aos `args`, mantenha `--auth=access` e deixe uma `NetworkPolicy` e o ingress decidirem quem alcança a porta: toda rota exceto `/healthz` continua verificando o token do Access, mas a porta passa a ser alcançável por qualquer coisa que roteie até o pod.
+Nesta forma o `dumpsd` mantém o `--listen 127.0.0.1:8090` padrão, a probe de liveness aponta para a porta `http` pelo IP do pod e por isso exige que o proxy encaminhe o `/healthz`, e o contêiner `proxy` é o que a sua plataforma usa para terminar o login (a configuração dele não faz parte deste repositório). Para dispensar o sidecar, acrescente `--listen=0.0.0.0:8090` e `--listen-any` aos `args`, mantenha `--auth=access` e deixe uma `NetworkPolicy` e o ingress decidirem quem alcança a porta: toda rota exceto `/healthz` continua verificando o token do Access, mas a porta passa a ser alcançável por qualquer coisa que roteie até o pod.
 
 Construir e rodar a imagem à mão:
 
@@ -115,4 +114,4 @@ docker build --build-arg VERSION=dev -t dumpsd:local .
 docker run --rm --read-only -v dumps-data:/data -p 127.0.0.1:8090:8090 dumpsd:local --base-url=https://dumps.example.com --origin=https://admin.example.com --auth=access --team=team.example.com --aud=tag --listen=0.0.0.0:8090 --listen-any
 ```
 
-A imagem não traz o CLI `dumps`. Publicar num contêiner é o transporte HTTPS (`--publish`), que exige um modo que verifica identidade no listener da API.
+A imagem não traz o CLI `dumps`. O [threat model](threat-model-org-pilot.md) recomenda publicar num contêiner pelo transporte HTTPS (`--publish`) com um modo que verifica identidade no listener da API; o servidor não impõe essa combinação.
