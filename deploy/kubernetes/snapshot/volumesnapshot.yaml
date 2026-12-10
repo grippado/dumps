@@ -1,0 +1,10 @@
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: dumps-data-example
+  labels:
+    app.kubernetes.io/name: dumps
+spec:
+  volumeSnapshotClassName: example-snapshot-class
+  source:
+    persistentVolumeClaimName: dumps-data
