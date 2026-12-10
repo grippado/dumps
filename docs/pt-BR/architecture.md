@@ -7,7 +7,7 @@ O dumps tem três partes: um CLI em bash que roda na sua máquina, um binário G
 | Parte | Onde | O que faz |
 |-------|------|-----------|
 | `cli/dumps` | sua máquina | Valida a origem, gera a miniatura, envia o HTML cru por ssh/rsync (ou copia local) e chama o `dumpsd` |
-| `dumpsd` | servidor | `prepare` injeta barra, rodapé e Open Graph; `activate` troca um dump de forma atômica; `render` grava home e listagem; `apply` executa ações do admin pelo CLI; `serve` é a API HTTP do admin (veja [configuration.md](configuration.md)) |
+| `dumpsd` | servidor | `prepare` injeta barra, rodapé e Open Graph; `unprepare` tira tudo isso de volta (usado pelo `dumps pull`); `activate` troca um dump de forma atômica; `render` grava home e listagem; `apply` executa ações do admin pelo CLI; `serve` é a API HTTP do admin (veja [configuration.md](configuration.md)) |
 | `web/dumps-bar.js` | navegador | Define `<dumps-bar>` (compartilhar, modo limpo) e `<dumps-footer>` (autores) |
 | `web/dumps-ga.js` | navegador | Anexado à barra quando há `DUMPS_GA_ID`; carrega o GA4 e registra `share` e `dumps_clean_mode` |
 | `agents/` | sua máquina | A skill `dump-this` e o comando `/dump-this`, ligados pelo `dumps install-agent` ([agent.md](agent.md)) |
@@ -74,7 +74,7 @@ Um manifest tem este formato:
 `dumps publish <arquivo|pasta>` faz o seguinte.
 
 1. **Validação local.** A origem precisa existir e ser um arquivo `.html`/`.htm` ou uma pasta com `index.html`, não pode estar dentro de (nem conter) um caminho de `DUMPS_BLOCKED_PATHS`, e symlinks de uma pasta precisam ficar dentro dela. O id precisa casar com `^[a-z0-9][a-z0-9-]{0,62}$`.
-2. **Preflight.** Confere `DUMPS_URL`, alcança o servidor (saída 3 se não), roda `bin/dumpsd version` (saída 4 se não existir, aviso se diferir do repositório) e roda `bin/dumpsd capabilities`. `prepare` e `activate` são obrigatórios, senão saída 4 com a dica de rodar `dumps install-dumpsd`.
+2. **Preflight.** Confere `DUMPS_URL`, alcança o servidor (saída 3 se não), roda `bin/dumpsd version` (saída 4 se não existir, aviso se diferir do repositório) e roda `bin/dumpsd capabilities`. `prepare` e `activate` são obrigatórios (e `unprepare` para o `dumps pull`), senão saída 4 com a dica de rodar `dumps install-dumpsd`.
 3. **Id.** Usa `--id` ou gera 10 caracteres aleatórios de `a-z2-7` e tenta até 3 vezes se o id estiver ocupado. Republicar com o mesmo id substitui o dump e mantém `created`, o estado de arquivado, o título renomeado e o `source`.
 4. **Montar o pacote.** Copia o conteúdo para um diretório temporário (`rsync -aL`, sem `.DS_Store` e `.git/`), monta o `dumps-bar.js` (com o snippet do GA4 se houver `DUMPS_GA_ID`) e gera uma miniatura JPEG de 640 px com o Chrome headless. Se a miniatura falhar, o CLI avisa e a home usa um placeholder.
 5. **Staging.** Limpa `dumps-staging/<id>` no servidor e envia o conteúdo para `dumps-staging/<id>/`, a barra para `dumps-staging/<id>.bar.tmp`, o manifest para `dumps-meta/.<id>.json.tmp` e a miniatura para `dumps-staging/<id>.thumb.tmp`. Nada público muda ainda.
@@ -96,7 +96,16 @@ Com `DUMPS_TRANSPORT=https` o CLI nunca encosta no ssh. Ele valida a origem e ge
 
 A barra compartilhada `dumps/_/dumps-bar.js` nunca vem do pedido: ela roda dentro de todo dump, e uma credencial de publicação não pode conseguir trocá-la. O publish usa a barra já instalada, e o hash dela é o `?v=` da tag de script injetada. O manifest ganha um campo a mais, `publisher`, com a identidade autenticada; a home e a listagem não o mostram.
 
-`dumps list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `install-dumpsd`, `rollback-dumpsd` e `serve-local` ainda precisam de ssh e se recusam a rodar neste transporte.
+`dumps list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `pull`, `verify`, `install-dumpsd`, `rollback-dumpsd` e `serve-local` ainda precisam de ssh e se recusam a rodar neste transporte.
+
+## Fluxo do pull
+
+`dumps pull <id>...|--all --from <destino>` copia dumps de um destino remoto para o dumps local. É de um sentido e pontual: depois dele o local volta a ser a fonte.
+
+1. **Ler a origem.** Um filho `dumps --to <destino>` lista os manifests (por ssh, ou de uma segunda raiz local) e, para os ids escolhidos, copia `dumps/<id>/` e o manifest para uma pasta temporária. Os ids vêm dos manifests remotos e são validados antes de entrar num caminho; symlinks não são copiados. Uma origem `https` é recusada (saída 1): esse transporte não tem endpoint de leitura.
+2. **Planejar.** Contra os manifests locais: `--all` fica com os ids que faltam no local, um id explícito que já existe no local é pulado sem `--force`, e um id que não existe no remoto termina com saída 1 antes de gravar qualquer coisa. O `--dry` para aqui.
+3. **Desfazer a injeção.** O disco da origem só guarda o HTML depois do `prepare` (barra, rodapé, Open Graph e a tag de script), não há cópia crua. O `dumpsd unprepare --dir <cópia> --url <url do manifest>` local remove exatamente o que o `prepare` escreve e que carrega a URL da origem, para o novo publish não empilhar uma segunda barra nem manter a URL remota no `og:url`. O CLI então confere o resultado: se o HTML ainda tem um elemento de barra ou rodapé injetado (que carrega um `dump-url`), a tag de script injetada, a URL da miniatura do remoto ou o `og:url` do remoto, aquele id falha e não é publicado.
+4. **Publicar no local.** Cada id passa por `dumps publish --id <id>` na instância local (staging, `prepare`, `activate`, com o mesmo backup e rollback), com o título (quando foi definido à mão ou difere do `<title>` do HTML), `--no-bar`, `--no-footer`, autores e `source` do manifest remoto, e `--hidden` quando o remoto está arquivado. Quando o remoto está ativo e o dump local estava arquivado, o `dumps unarchive` vem em seguida. O `dumpsd` local é o único escritor; o CLI nunca grava manifest. A falha de um id (leitura ou publicação) é contada e o próximo id segue; a saída é 3 quando todas as falhas foram conexão perdida e 4 nos demais casos.
 
 ## Escritor único e lock
 
@@ -145,4 +154,4 @@ O servidor precisa de `rsync` e de `bin/dumpsd`. Ele não precisa de Go, Chrome 
 | 4 | Falha remota. Com https: o servidor recusou ou falhou, ou a conexão caiu depois de o envio começar (estado incerto, confira a listagem) |
 | 130 | Interrompido (Ctrl-C) num publish https; os arquivos temporários são removidos |
 
-`install-dumpsd` e `rollback-dumpsd` também saem com 5 quando o binário foi trocado mas o `version` final falhou. O `dumpsd apply` usa 5 (ação aplicada, mas home e listagem não foram regeneradas; rode `dumps regen`) e 6 (o dump não existe). O CLI traduz os dois em mensagens.
+`dumps pull` sai com 0 quando tudo foi feito ou pulado, 1 por erro de uso, origem `https` ilegível ou id inexistente no remoto, 3 ou 4 quando a lista de manifests não pode ser lida e, por id, 3 quando todas as falhas foram conexão perdida e 4 para qualquer outra falha de leitura ou de publicação (os que deram certo ficam). `install-dumpsd` e `rollback-dumpsd` também saem com 5 quando o binário foi trocado mas o `version` final falhou. O `dumpsd apply` usa 5 (ação aplicada, mas home e listagem não foram regeneradas; rode `dumps regen`) e 6 (o dump não existe). O CLI traduz os dois em mensagens.

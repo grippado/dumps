@@ -68,7 +68,7 @@ DUMPS_HTTPS_HEADERS_FILE=~/.config/dumps/access-token.headers
 
 `dumps publish` builds a `tar.gz` of the content (the same validation, `DUMPS_BLOCKED_PATHS`, symlink checks, thumbnail, title and authors as over ssh; `.DS_Store`, `.git` and `._*` are left out) and posts it with `curl` to `$DUMPS_ADMIN_ORIGIN/_dumps/api/publish`, sending `Origin: $DUMPS_ADMIN_ORIGIN` and the headers of the file. `DUMPS_ADMIN_ORIGIN` must be the exact `--origin` of the server, and must be `https://` (plain `http://` is accepted only for `localhost` and `127.0.0.1`); `curl` runs with `-q`, `--proto` restricted to that scheme and `--max-redirs 0`, so a redirect is an error and a `.curlrc` is ignored. `-H @file` needs curl 7.55 or newer. The server needs `dumpsd serve --publish` ([serve](#serve)). The CLI needs `curl`, `jq`, `tar` and Chrome for the thumbnail, but not `ssh` or `rsync`.
 
-Only `publish`, `config`, `dest` and `install-agent` work on this transport. Every other verb (`list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `install-dumpsd`, `rollback-dumpsd`, `serve-local`) exits 1 with a message instead of reaching for ssh. A destination file can set `DUMPS_TRANSPORT=https` and does not need `DUMPS_HOST`.
+Only `publish`, `config`, `dest` and `install-agent` work on this transport. Every other verb (`list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `pull`, `verify`, `install-dumpsd`, `rollback-dumpsd`, `serve-local`) exits 1 with a message instead of reaching for ssh. A destination file can set `DUMPS_TRANSPORT=https` and does not need `DUMPS_HOST`.
 
 The headers file must have mode `0600` and hold only `Name: value` lines (LF line endings, no control characters). `Host`, `Origin`, `Content-Type`, `Content-Length`, `Transfer-Encoding` and `Expect` are refused; the CLI reports the line number and never prints a line.
 
@@ -104,6 +104,8 @@ dumps unarchive <id>
 dumps edit <id> --title <text>
 dumps rm <id>
 dumps regen
+dumps pull <id>... --from <destination> [--dry] [--force]
+dumps pull --all --from <destination> [--dry] [--force]
 dumps install-dumpsd
 dumps serve-local
 dumps config
@@ -120,6 +122,7 @@ dumps dest list | add <name> ... | rm <name>
 | `edit` | Changes the title on the home and in the listing. The bar inside the HTML changes only on the next publish |
 | `rm` | Deletes the content, manifest and thumbnail |
 | `regen` | Rebuilds home and listing from the manifests |
+| `pull` | Brings dumps that exist only on a remote destination into the local dumps, keeping id, title and archived state. See [Pull](#pull) |
 | `install-dumpsd` | Runs the Go tests, builds `dumpsd` for the target, installs it to `$DUMPS_ROOT/bin/dumpsd` (the previous one stays if the new one does not run), keeps a copy of the replaced binary as `$DUMPS_ROOT/bin/dumpsd.<version>` (only the last one), pushes `DUMPS_SITE` if set, and installs or updates the service |
 | `rollback-dumpsd` | Puts back the copy kept by `install-dumpsd` and restarts the service (with `DUMPS_SERVICE=none` there is nothing to restart). It only restarts: it does not rewrite the unit or plist. The binary it replaces is kept the same way, so running it again goes forward. Exits 4 if there is no copy yet or if there is more than one `bin/dumpsd.*` (keep only the one to restore), and 5 if the binary was swapped but its final `version` failed. Prints the active version at the end. |
 | `serve-local` | Serves the dumps on `DUMPS_LISTEN` and the admin on `DUMPS_ADMIN_LISTEN`. Only with `DUMPS_HOST=local`. See [local.md](local.md) |
@@ -136,6 +139,33 @@ Notes on `publish`:
 - Ids match `^[a-z0-9][a-z0-9-]{0,62}$`.
 
 Exit codes are in [architecture.md](architecture.md#cli-exit-codes).
+
+### Pull
+
+```text
+dumps pull <id>... --from <destination> [--dry] [--force] [--to <local destination>]
+dumps pull --all --from <destination> [--dry] [--force] [--to <local destination>]
+```
+
+A one-time import from a remote destination into the local dumps, so the local instance is the source again (this is not a two-way sync). It brings the published HTML, the title, the id and the state (archived or not). Dumps that were published as a single file stay a single file, a folder dump keeps its other files, and a dump archived on the remote arrives archived.
+
+- `--from <destination>` is required and names a registered destination ([Destinations](#destinations)) that is read over ssh (or a second local root). `--to` chooses the local destination that receives the dumps, and without it the default configuration is used. The receiving side must have `DUMPS_HOST=local`, and cannot be the same instance as `--from` (same URL, or the same local root).
+- `--all` brings every dump that exists on the remote and is missing locally. It cannot be mixed with ids, and `--force` is refused with it (list the ids to overwrite). A remote manifest whose id does not match `^[a-z0-9][a-z0-9-]{0,62}$` is warned about and skipped, and a manifest that is not an object with a text `id` makes the verb exit 4 before anything is written.
+- `--dry` only prints the receiving instance (`destino local: <root> <url>`) and what would happen (`trazer`, `sobrescrever` or `pular` per id, with the state and the title) and writes nothing.
+- Without `--force`, an id that already exists locally is skipped and the output says so, with exit 0. Running the same pull twice changes nothing the second time. With `--force` the local dump is replaced by the remote one, including its archived state, **without a backup**: the local content, title and state are gone afterwards, so run `--dry` first to see the plan. The remote title wins even when the local title was locked (it stays locked after the pull).
+- An id that does not exist on the remote exits 1 before anything is written.
+
+How it works: the CLI reads the manifests and the content folder of each dump from the source, runs `dumpsd unprepare` on a temporary copy to remove the bar, footer and Open Graph tags that the remote server injected (the remote disk only holds the injected file, there is no raw copy), and then publishes that copy with `dumps publish --id <id>` into the local instance. So the local `dumpsd` stays the only writer, the bar and the Open Graph tags are built again for the local URL, and the thumbnail is made again. A republish with `--force` of an archived dump unarchives it locally when the remote is active.
+
+Titles, authors and ids from the remote are stripped of terminal control characters before they are printed or passed on, and a title or author that is exactly `--to`, `--to=x` or `-to` gets a leading space so it is not read as the destination flag. The copy of the content is made without symlinks and its permissions are normalised to 0755 for folders and 0644 for files. The ssh calls that read the source add `ServerAliveInterval=15` and `ServerAliveCountMax=4`. After `unprepare`, a dump whose HTML still has an injected `<dumps-bar` or `<dumps-footer` element (the ones that carry a `dump-url`), the injected `<script src="/_/dumps-bar.js?v=..." defer>` tag, the remote thumbnail URL or the remote `og:url` fails (usually the manifest URL does not match the HTML) and is not published. A dump that only mentions those names in its own content (text, scripts, comments) is brought normally.
+
+Limits:
+
+- It needs ssh (or a local root) to read the source. A source with `DUMPS_TRANSPORT=https` is refused with exit 1: the HTTPS endpoint only accepts a publish and exposes no way to read a manifest or the raw content, and reading the served page would bring the injected bar. The verb is also refused when the destination in use is itself `https`.
+- The local `dumpsd` must have the `unprepare` capability (run `dumps install-dumpsd` once); `--dry` warns when it is missing. `unprepare` exists for the temporary copy of the pull, not to clean up dumps that are already published.
+- The title is passed to the local publish when it was set by hand on the remote or differs from the `<title>` of the HTML, and in that case it is locked locally like any title set with `--title`.
+- `created` and `machine` are the local ones, not the remote ones. If the remote dump has no authors, the local default (`DUMPS_AUTHORS`) applies.
+- A failure on one id does not stop the others: it is counted, the rest go on, and the summary line says how many failed. Exit codes: 0 done (or nothing to do), 1 usage or validation (including an id missing on the remote), 3 when every failure was a lost connection, 4 for any other read or publish failure (the ones that worked stay), and 3 or 4 when the manifest list itself cannot be read.
 
 ### Verify an instance
 
@@ -233,7 +263,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate publish-https auth-jwt container-listener`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and exits 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 
@@ -264,6 +294,14 @@ dumpsd activate --base-url <url> [--ga] [--root <dir>] <id>
 Activates a staged publish. Under the lock, it backs up the current content, manifest, bar and thumbnail, swaps `dumps-staging/<id>` into `dumps/<id>`, moves manifest, bar and thumbnail into place and re-renders home and listing. If any step fails, it restores the backups and exits 4. It needs `dumps-staging/<id>` and the temporary manifest `dumps-meta/.<id>.json.tmp`, otherwise it fails with `staging incompleto`.
 
 The CLI calls it over ssh (or locally), so the server needs no `flock` command: the lock is taken by `dumpsd` itself, and this works on macOS. See [architecture.md](architecture.md#publish-flow).
+
+### unprepare
+
+```text
+dumpsd unprepare --dir <folder> --url <dump url>
+```
+
+Undoes `prepare` on every HTML file of `--dir`: it removes the `<dumps-bar>` and `<dumps-footer>` tags with their script tag, and the run of Open Graph and Twitter card tags that `prepare` put right after `<head>`. `--url` must be `http(s)://host/path/` with the final slash, and `--dir` cannot be a symlink. It only touches what carries `--url` (the dump URL stored in the manifest) and the exact shape `prepare` writes, so tags written by the author stay. The injected run is recognised tag by tag, by value: the fixed values `prepare` writes (type, site name, locale, thumbnail URL under the same origin, card), the title repeated in `og:title`, `twitter:title` and `og:image:alt`, and the description repeated in `og:description` and `twitter:description`. A run is removed when it has the dump `og:url`, or (when the author set their own `og:url`) the `og:type`, `og:site_name` and `og:locale` that `prepare` writes. An author tag glued right after the run stays unless its value is exactly the one `prepare` would have written. UTF-16 files are skipped. It is the step `dumps pull` uses to get the HTML back as it was before the publish, because the server keeps only the injected file.
 
 ### apply
 

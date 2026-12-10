@@ -73,7 +73,7 @@ cli/dumps  --- ssh/rsync --->  DUMPS_ROOT/
  - gera miniaturas               dumps/          arquivos públicos, uma pasta por id
  - envia o HTML cru              dumps-meta/     um manifest JSON por dump, .site.json
                                  dumps-staging/  envios à espera de ativação
-                                 bin/dumpsd      prepare, activate, render, apply, serve
+                                 bin/dumpsd      prepare, unprepare, activate, render, apply, serve
                                  admin/          listagem privada (listing_dir)
 
                                  Caddy :8081 (público)  serve só dumps/
