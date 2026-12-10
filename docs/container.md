@@ -114,4 +114,6 @@ docker build --build-arg VERSION=dev -t dumpsd:local .
 docker run --rm --read-only -v dumps-data:/data -p 127.0.0.1:8090:8090 dumpsd:local --base-url=https://dumps.example.com --origin=https://admin.example.com --auth=access --team=team.example.com --aud=tag --listen=0.0.0.0:8090 --listen-any
 ```
 
+A ready-made kustomize package for this manifest is described in [kubernetes.md](kubernetes.md).
+
 The image does not carry the `dumps` CLI. The [threat model](threat-model-org-pilot.md) recommends publishing into a container over the HTTPS transport (`--publish`) with an identity-verifying mode on the API listener; the server does not enforce that combination.
