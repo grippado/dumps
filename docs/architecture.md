@@ -7,7 +7,7 @@ dumps has three parts: a bash CLI that runs on your machine, a Go binary (`dumps
 | Part | Where | Job |
 |------|-------|-----|
 | `cli/dumps` | your machine | Validates the source, renders the thumbnail, ships raw HTML over ssh/rsync (or copies locally), calls `dumpsd` |
-| `dumpsd` | server | `prepare` injects bar, footer and Open Graph; `activate` swaps a dump in atomically; `render` writes home and listing; `apply` runs admin actions from the CLI; `serve` is the admin HTTP API (see [configuration.md](configuration.md)) |
+| `dumpsd` | server | `prepare` injects bar, footer and Open Graph; `unprepare` takes them back out (used by `dumps pull`); `activate` swaps a dump in atomically; `render` writes home and listing; `apply` runs admin actions from the CLI; `serve` is the admin HTTP API (see [configuration.md](configuration.md)) |
 | `web/dumps-bar.js` | browser | Defines `<dumps-bar>` (share button, clean mode) and `<dumps-footer>` (authors) |
 | `web/dumps-ga.js` | browser | Appended to the bar when `DUMPS_GA_ID` is set; loads GA4 and reports `share` and `dumps_clean_mode` |
 | `agents/` | your machine | The `dump-this` skill and the `/dump-this` command, linked by `dumps install-agent` ([agent.md](agent.md)) |
@@ -96,7 +96,16 @@ With `DUMPS_TRANSPORT=https` the CLI never touches ssh. It validates the source 
 
 The shared bar `dumps/_/dumps-bar.js` is never taken from the request: it runs inside every dump, and a publisher credential must not be able to replace it. The publish uses the bar already installed, and its hash is the `?v=` of the injected script tag. The manifest gets one extra field, `publisher`, with the authenticated identity; the home and the listing do not show it.
 
-`dumps list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `install-dumpsd`, `rollback-dumpsd` and `serve-local` still need ssh and refuse to run on this transport.
+`dumps list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `pull`, `install-dumpsd`, `rollback-dumpsd` and `serve-local` still need ssh and refuse to run on this transport.
+
+## Pull flow
+
+`dumps pull <id>...|--all --from <destination>` copies dumps from a remote destination into the local dumps. It is one way and one time: after it the local instance is the source again.
+
+1. **Read the source.** A child `dumps --to <destination>` lists the manifests (over ssh, or from a second local root) and, for the chosen ids, copies `dumps/<id>/` and the manifest into a temporary folder. The ids come from the remote manifests and are validated before they are used in a path; symlinks are not copied. An `https` source is refused (exit 1): that transport has no read endpoint.
+2. **Plan.** Against the local manifests: `--all` keeps the ids missing locally, an explicit id that exists locally is skipped unless `--force`, and an id missing on the remote exits 1 before anything is written. `--dry` stops here.
+3. **Undo the injection.** The disk of the source only holds the HTML after `prepare` (bar, footer, Open Graph and the script tag), there is no raw copy. The local `dumpsd unprepare --dir <copy> --url <manifest url>` removes exactly what `prepare` writes and that carries the source URL, so the republish does not stack a second bar and does not keep the remote URL in `og:url`.
+4. **Publish locally.** Each id goes through `dumps publish --id <id>` into the local instance (stage, `prepare`, `activate`, with the same backup and rollback), with the title (when it was set by hand or differs from the HTML `<title>`), `--no-bar`, `--no-footer`, authors and `source` of the remote manifest, and `--hidden` when the remote is archived. When the remote is active and the local dump was archived, `dumps unarchive` follows. The local `dumpsd` is the only writer; the CLI never writes manifests.
 
 ## Single writer and the lock
 
@@ -145,4 +154,4 @@ The server needs `rsync` and `bin/dumpsd`. It does not need Go, Chrome or jq.
 | 4 | Remote failure. Over https: the server refused or failed, or the connection dropped after the upload started (state uncertain, check the listing) |
 | 130 | Interrupted (Ctrl-C) during an https publish; temporary files are removed |
 
-`install-dumpsd` and `rollback-dumpsd` also exit 5 when the binary was swapped but its final `version` failed. `dumpsd apply` uses 5 (action applied, but home and listing were not regenerated; run `dumps regen`) and 6 (the dump does not exist). The CLI turns both into messages.
+`dumps pull` exits 0 when everything done or skipped, 1 for a usage error, an unreadable `https` source or an id missing on the remote, 3 or 4 when a server cannot be reached or a read fails, and 4 when at least one publish failed (the successful ones stay). `install-dumpsd` and `rollback-dumpsd` also exit 5 when the binary was swapped but its final `version` failed. `dumpsd apply` uses 5 (action applied, but home and listing were not regenerated; run `dumps regen`) and 6 (the dump does not exist). The CLI turns both into messages.

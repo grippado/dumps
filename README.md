@@ -71,7 +71,7 @@ cli/dumps  --- ssh/rsync --->  DUMPS_ROOT/
  - renders thumbnails            dumps/          public files, one folder per id
  - ships raw HTML                dumps-meta/     one JSON manifest per dump, .site.json
                                  dumps-staging/  uploads waiting for activation
-                                 bin/dumpsd      prepare, activate, render, apply, serve
+                                 bin/dumpsd      prepare, unprepare, activate, render, apply, serve
                                  admin/          private listing (listing_dir)
 
                                  Caddy :8081 (public)  serves dumps/ only
