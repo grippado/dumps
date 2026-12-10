@@ -26,17 +26,17 @@ Nothing in this repository belongs to an organization. Every hostname, issuer, a
 [container.md](container.md) offers two ways to reach the listener. This package uses `--listen=0.0.0.0:8090 --listen-any` together with `--auth=jwt`, for these reasons:
 
 - The sidecar pattern needs a proxy container and its configuration, which are the platform's and are not in this repository. A package that depends on a piece nobody here ships is not runnable.
-- `jwt` makes `dumpsd` verify the signed token, `iss`, `aud`, `exp`, the `hd` claim and the roles on every route except `/healthz`. The check does not rely on the network, which is what the threat model asks for in section 2. The `NetworkPolicy` is a second layer, not the only one.
+- `jwt` makes `dumpsd` verify the signed token, `iss`, `aud`, `exp`, the `hd` claim and the roles on every API route. The check does not rely on the network, which is what the threat model asks for in section 2. The `NetworkPolicy` is a second layer, not the only one.
 - The kubelet reaches `/healthz` on the pod IP directly, so no proxy has to forward it without login.
 
 `--listen-any` is accepted only with a mode that verifies identity, so this package cannot be turned into `--auth none` or `tailscale` by mistake: the server refuses to start. If your platform already puts a proxy in the pod and you prefer the sidecar, drop `--listen` and `--listen-any` from `args` and keep `--auth=jwt`.
 
-`--publish` is on, because a pod has no ssh. The server refuses to start when `--origin` has the same origin as `--base-url`, so the admin and publish host must differ from the artifact host. Nobody can publish or administer until you list people or groups with `--role-publisher` and `--role-admin`; the default grants only reading.
+`--publish` is on, because a pod has no ssh. The server refuses to start when `--origin` has the same origin as `--base-url`, so the admin and publish host must differ from the artifact host. Nobody can publish or administer until you list people or groups with `--role-publisher` and `--role-admin`; the default grants no API role. Reading the dumps is not decided by `dumpsd` here: the container that serves `dumps/` and the platform gate decide it, and `--allow` does not apply to them.
 
 ## What this package does not include
 
 - **The process that serves `dumps/`.** `dumpsd serve` answers only `/_dumps/api/*` and `/healthz`, and `--static` is allowed only with `--auth none`. Readers get the files from a second container that you add to the pod, mounting the same volume read-only. Its image and configuration are the platform's, and it must sit behind the same gate as every other route. Until the roadmap item that makes `dumpsd` serve the artifacts lands, the gate for readers is the platform's, not `dumpsd`'s.
-- **The `Ingress`, the gateway or the Humanitec workload definition.** They belong to the platform. Section [Values the platform needs](#values-the-platform-needs) lists what they must provide.
+- **The `Ingress`, the gateway or the platform workload definition.** They belong to the platform. Section [Values the platform needs](#values-the-platform-needs) lists what they must provide.
 - **The bar.** A fresh instance has no `dumps/_/dumps-bar.js` and the HTTPS publish does not write it. See [configuration.md](configuration.md).
 - **Scheduled snapshots.** See [Snapshots](#snapshots).
 - **CPU and memory requests and limits.** They were not measured, so the base sets none. Set them in the overlay, and keep the memory limit above the unpacked publish limit (`--publish-max-unpacked`, 256 MiB by default).
@@ -49,11 +49,11 @@ Keep these in the private overlay.
 |-------|---------------|-------|
 | Image repository and digest | `images` in the overlay | Deploy by digest, not by tag. The release workflow prints the digest |
 | `DUMPS_BASE_URL` | `ConfigMap` | Public URL of the artifact host |
-| `DUMPS_ADMIN_ORIGIN` | `ConfigMap` | Exact origin of the admin and publish host. Different from the base URL |
+| `DUMPS_ADMIN_ORIGIN` | `ConfigMap` | Exact origin of the admin and publish host. Different from the base URL. It is compared as an exact string with the `Origin` header the browser sends (no trailing slash, scheme, host, case and port exactly the same), otherwise every `POST` answers `403` |
 | `DUMPS_JWT_ISSUER`, `DUMPS_JWT_AUDIENCE`, `DUMPS_JWT_JWKS_URL` | `ConfigMap` | Must match the tokens your gateway forwards. Confirm them with the provider; the examples in [auth.md](auth.md) are not verified |
 | `DUMPS_JWT_HEADER`, `DUMPS_JWT_ALG` | `ConfigMap` | The header that carries the token and the single accepted algorithm |
 | `DUMPS_HD` | `ConfigMap` | The Google Workspace domain the `hd` claim must equal |
-| `--role-publisher`, `--role-admin`, optionally `--allow` | `args` patch | Emails or `@group`, repeatable |
+| `--role-publisher`, `--role-admin`, optionally `--allow` | `args` patch | Emails or `@group`, repeatable. `--allow` narrows only who may call the API routes; it does not protect the artifacts, which the platform container serves |
 | Ingress namespace labels | `NetworkPolicy` patch | The base value is `REPLACE` and matches nothing, so a base applied by mistake denies all ingress |
 | Storage class and size | `PersistentVolumeClaim` patch | The class must support `VolumeSnapshot` for the next section |
 | Routing | platform `Ingress` or gateway | Both hosts reach the `Service` on port 80 (container port `http`), every route behind the gate, with the platform adding the token header named in `DUMPS_JWT_HEADER` |
@@ -76,11 +76,11 @@ kubectl kustomize <private-overlay> | kubectl apply -f -
 
 The `ConfigMap` name gets a hash suffix and the `Deployment` is rewritten to match, so a change to a value rolls the pod.
 
-After the first rollout, check the gate from outside the cluster against every host (the artifact host and the admin host): an unauthenticated request must be redirected to login or answered `401`, never `200`. `/healthz` answers `200` only from inside the cluster, and the ingress does not need to expose it.
+After the first rollout, check the gate from outside the cluster against every host (the artifact host and the admin host): an unauthenticated request must be redirected to login or answered `401`, never `200`. `dumpsd` answers `GET /healthz` with `200` to any request that reaches the process, before authentication; what restricts it is the ingress and the `NetworkPolicy`. The ingress does not need to expose it.
 
 ## Probes
 
-The liveness probe is `httpGet` on `/healthz`. It tells the kubelet that the process answers. It does not tell that the volume is mounted or writable, and a volume that detaches after the start still returns `200`. A claim that cannot be bound or mounted keeps the pod `Pending`, so that case is visible in the pod status and not in the probe. There is no readiness probe on purpose: the same endpoint would claim a readiness it cannot prove. Watch the claim and the pod events, and add a check from the platform if you need a stronger signal.
+The kubelet probe comes from the node, and whether a `NetworkPolicy` lets node traffic through depends on the CNI, so confirm that your CNI does with the policy active. The liveness probe is `httpGet` on `/healthz`. It tells the kubelet that the process answers. It does not tell that the volume is mounted or writable, and a volume that detaches after the start still returns `200`. A claim that cannot be bound or mounted keeps the pod `Pending`, so that case is visible in the pod status and not in the probe. There is no readiness probe on purpose: the same endpoint would claim a readiness it cannot prove. Watch the claim and the pod events, and add a check from the platform if you need a stronger signal.
 
 ## Snapshots
 

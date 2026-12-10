@@ -146,7 +146,6 @@ O agente executa o comando `dumps`, então ponha `cli/dumps` no seu `PATH`. Mais
 - [Proposta de roadmap Enterprise](docs/pt-BR/enterprise-roadmap.md): armazenamento S3-compatible e acesso Google Workspace propostos
 - [Rodar em contêiner](docs/pt-BR/container.md): imagem, padrão sidecar, `--listen-any` e probes
 - [Empacotamento para Kubernetes](docs/pt-BR/kubernetes.md): uma réplica, `Recreate`, `ReadWriteOnce`, `NetworkPolicy`, snapshots e os valores que a plataforma precisa
-- [Empacotamento para Kubernetes](docs/pt-BR/kubernetes.md): uma réplica, `Recreate`, `ReadWriteOnce`, `NetworkPolicy`, snapshots e os valores que a plataforma precisa
 - [Threat model do piloto de organização](docs/pt-BR/threat-model-org-pilot.md): ameaças e trabalho de preparação para uma implantação em Kubernetes
 - Hosts: [Linux](docs/pt-BR/hosts/linux.md), [macOS](docs/pt-BR/hosts/macos.md), [Android (Termux)](docs/pt-BR/hosts/android-termux.md)
 - Exposição: [Cloudflare Tunnel e Access](docs/pt-BR/exposure/cloudflare.md), [alternativas](docs/pt-BR/exposure/alternatives.md)
