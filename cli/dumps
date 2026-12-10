@@ -220,7 +220,7 @@ Uso:
   dumps edit <id> --title <texto>
   dumps rm <id>
   dumps regen                        regenera home e listagem a partir dos manifests
-  dumps pull <id>... --from <destino> [--dry] [--force]   traz do destino remoto para o dumps local (sem sobrescrever o que existe)
+  dumps pull <id>... --from <destino> [--dry] [--force]   traz do destino remoto para o dumps local (pula o que já existe; --force substitui)
   dumps pull --all --from <destino> [--dry] [--force]     traz tudo que existe no remoto e falta no local
   dumps install-dumpsd               compila o dumpsd, instala no servidor e atualiza o serviço
   dumps rollback-dumpsd              volta ao dumpsd guardado pelo install-dumpsd e reinicia o serviço (sem DUMPS_SERVICE=none)
@@ -243,6 +243,8 @@ Home e listagem são montadas no servidor pelo dumpsd, o único escritor.
 pull é uma importação pontual, só do remoto para o local: lê o destino --from por ssh (o transporte https não lê),
 desfaz a barra, o rodapé e o Open Graph que o servidor injetou, e publica no dumps local com o mesmo id, título e
 estado (arquivado ou não). --to escolhe o dumps local que recebe. Sem --force, um id que já existe no local é pulado.
+--force substitui o dump local pelo do remoto SEM backup (o título do remoto vence, inclusive sobre um título travado
+no local); use --dry antes para ver o plano. O unprepare do dumpsd serve só a cópia temporária do pull.
 
 Publica em $BASE_URL/<id>/ e mantém a listagem privada em $LIST_URL
 
@@ -1324,7 +1326,7 @@ pull_cleanup() {
 }
 
 pull_one() {
-  local id="$1" work="$2" dir mf url entry kind title locked auto archived_local base_url
+  local id="$1" work="$2" dir mf url entry kind title locked auto archived_local base_url local_locked
   local -a args=() base=(bash "$SELF")
   [[ -z "$DEST" ]] || base+=(--to "$DEST")
   dir="$work/$id/content"
@@ -1337,9 +1339,9 @@ pull_one() {
   fi
   base_url="${url%/"$id"/}"
   "$ROOT/bin/dumpsd" unprepare --dir "$dir" --url "$url" || { echo "falhou: $id (não consegui desfazer a barra)" >&2; return 1; }
-  if grep -rqiE --include='*.html' --include='*.htm' '<dumps-(bar|footer)[ >]|/_/dumps-bar\.js' "$dir" 2>/dev/null ||
+  if grep -rqE --include='*.html' --include='*.htm' -e '<dumps-(bar|footer) [^>]*dump-url="https?://' -e '<script src="/_/dumps-bar\.js\?v=[A-Za-z0-9._-]*" defer></script>' "$dir" 2>/dev/null ||
     grep -rqiF --include='*.html' --include='*.htm' -e "og:url\" content=\"$url" -e "$base_url/_/thumbs/$id.jpg" "$dir" 2>/dev/null; then
-    echo "falhou: $id (restou barra, rodapé ou Open Graph do remoto depois do unprepare; a url do manifest não bate com o HTML)" >&2
+    echo "falhou: $id (restou barra, rodapé ou Open Graph injetados pelo remoto depois do unprepare; o HTML foi gravado com outra url que não a do manifest)" >&2
     return 1
   fi
   kind="$(jq -r '.kind // "dir"' "$mf")"
@@ -1348,7 +1350,11 @@ pull_one() {
   title="$(jq -r '(.title // "") | if type == "string" then gsub("[[:cntrl:]]"; "") else "" end' "$mf")"
   locked="$(jq -r '.title_locked // false' "$mf")"
   auto="$(html_title "$entry")"
-  if [[ -n "$title" && ( "$locked" == true || "$title" != "$auto" ) ]]; then
+  local_locked=false
+  if [[ "$FORCE" == true ]]; then
+    local_locked="$(jq -r '.title_locked // false' "$ROOT/dumps-meta/$id.json" 2>/dev/null || echo false)"
+  fi
+  if [[ -n "$title" && ( "$locked" == true || "$title" != "$auto" || "$local_locked" == true ) ]]; then
     args+=(--title "$(pull_flag_value "$title")")
   fi
   [[ "$(jq -r 'if .bar == false then "false" else "true" end' "$mf")" == true ]] || args+=(--no-bar)
@@ -1399,6 +1405,7 @@ pull_dumps() {
   fi
   [[ "$HOST" == local ]] || die 1 "o pull grava no dumps local, mas o destino em uso tem DUMPS_HOST=$HOST; use --to <destino local> ou rode sem --to com o ambiente local"
   PULL_FROM="$from"
+  FORCE="$force"
   local from_conf="$DEST_DIR/$from.conf" from_host from_root
   from_host="$(config_value "$from_conf" DUMPS_HOST)"
   from_root="$(config_value "$from_conf" DUMPS_ROOT)"
@@ -1417,11 +1424,11 @@ pull_dumps() {
   local -a todo=() missing=()
   local row action state title list
   if [[ "$all" == true ]]; then
-    list="$(jq -r '.[] | select(.id | test("^[a-z0-9][a-z0-9-]{0,62}$") | not) | .id' <<<"$src_json")" || die 4 "falha ao ler os ids de $from"
+    list="$(jq -r '.[] | select(.id | test("\\A[a-z0-9][a-z0-9-]{0,62}\\z") | not) | .id' <<<"$src_json")" || die 4 "falha ao ler os ids de $from"
     while IFS= read -r id; do
       [[ -z "$id" ]] || echo "aviso: id inválido no remoto, ignorado: $(pull_text "$id" | cut -c1-70)" >&2
     done <<<"$list"
-    list="$(jq -r --slurpfile loc <(printf '%s' "$local_json") '($loc[0] | map(.id)) as $l | .[] | select(.id | test("^[a-z0-9][a-z0-9-]{0,62}$")) | select(.id as $i | ($l | index($i)) == null) | .id' <<<"$src_json")" || die 4 "falha ao comparar os dumps de $from com o local"
+    list="$(jq -r --slurpfile loc <(printf '%s' "$local_json") '($loc[0] | map(.id)) as $l | .[] | select(.id | test("\\A[a-z0-9][a-z0-9-]{0,62}\\z")) | select(.id as $i | ($l | index($i)) == null) | .id' <<<"$src_json")" || die 4 "falha ao comparar os dumps de $from com o local"
     while IFS= read -r id; do
       [[ -z "$id" ]] || ids+=("$id")
     done <<<"$list"
@@ -1465,6 +1472,9 @@ pull_dumps() {
     done
   fi
   if [[ "$dry" == true ]]; then
+    if [[ $n_pull -gt 0 && " $(remote "bin/dumpsd capabilities" 2>/dev/null || true) " != *" unprepare "* ]]; then
+      echo "aviso: o dumpsd local não tem 'unprepare'; o pull de verdade vai falhar até rodar: dumps install-dumpsd${DEST:+ --to $DEST}" >&2
+    fi
     echo "simulação: $n_pull a trazer, $n_skip a pular; nada foi gravado"
     return 0
   fi
