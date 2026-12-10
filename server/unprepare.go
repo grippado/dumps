@@ -4,16 +4,18 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 var (
 	chromeBarRe  = regexp.MustCompile(`<dumps-bar\b` + attrPat + `></dumps-bar>`)
 	chromeFootRe = regexp.MustCompile(`<dumps-footer\b` + attrPat + `></dumps-footer>`)
 	chromeJSRe   = regexp.MustCompile(`^<script src="/_/dumps-bar\.js\?v=[A-Za-z0-9._-]*" defer></script>`)
-	ogInjectedRe = regexp.MustCompile(`^<meta (?:property|name)="((?:og|twitter):[a-z_:]+)" content="[^"<>]*">`)
+	ogInjectedRe = regexp.MustCompile(`^<meta (?:property|name)="((?:og|twitter):[a-z_:]+)" content="([^"<>]*)">`)
 )
 
 var injectedOGOrder = map[string]int{
@@ -56,6 +58,20 @@ func chromeSpans(data, view []byte, pageURL string) []span {
 	return spans
 }
 
+func schemeHost(pageURL string) string {
+	u, err := url.Parse(pageURL)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+func validDumpURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" &&
+		strings.HasSuffix(u.Path, "/") && u.RawQuery == "" && u.Fragment == ""
+}
+
 func ogRunSpan(data, view []byte, pageURL string) (span, bool) {
 	at, ok := firstEnd(view, ogHeadRe)
 	if !ok {
@@ -67,26 +83,81 @@ func ogRunSpan(data, view []byte, pageURL string) (span, bool) {
 			at = 3
 		}
 	}
+	end := len(view)
+	if loc := headEndRe.FindIndex(view); loc != nil {
+		end = loc[0]
+	}
+	found := metas(data, view, end)
+	first := func(k string) string {
+		for _, d := range found {
+			if d.key() == k {
+				return d["content"]
+			}
+		}
+		return ""
+	}
+	site := pyEsc(hostOf(pageURL))
+	own := pyEsc(pageURL)
+	thumb := pyEsc(schemeHost(pageURL)) + "/_/thumbs/"
+	authorDesc := cleanText(first("description"))
+	run := map[string]string{}
+	accept := func(key, val string) bool {
+		title := run["og:title"]
+		if _, has := run["og:title"]; !has {
+			title = pyEsc(cleanText(first("og:title")))
+		}
+		switch key {
+		case "og:type":
+			return val == "website"
+		case "og:site_name":
+			return val == site
+		case "og:locale":
+			return val == "pt_BR"
+		case "og:url":
+			return strings.HasPrefix(val, own)
+		case "og:image":
+			return strings.HasPrefix(val, thumb)
+		case "og:image:width":
+			return val == "640"
+		case "og:image:height":
+			return val == "400"
+		case "og:image:alt", "twitter:title":
+			return title != "" && val == title
+		case "twitter:card":
+			return val == "summary" || val == "summary_large_image"
+		case "twitter:description":
+			if d, has := run["og:description"]; has {
+				return val == d
+			}
+			if authorDesc != "" {
+				return val == pyEsc(authorDesc)
+			}
+			return strings.HasPrefix(val, "Publicado ") && strings.HasSuffix(val, " em "+site)
+		}
+		return true
+	}
 	pos := at
 	last := -1
-	ownURL := false
 	for {
 		m := ogInjectedRe.FindSubmatchIndex(data[pos:])
 		if m == nil {
 			break
 		}
 		key := string(data[pos+m[2] : pos+m[3]])
+		val := string(data[pos+m[4] : pos+m[5]])
 		idx, known := injectedOGOrder[key]
-		if !known || idx <= last {
+		if !known || idx <= last || !accept(key, val) {
 			break
 		}
-		if key == "og:url" && bytes.Contains(data[pos:pos+m[1]], []byte(pyEsc(pageURL))) {
-			ownURL = true
-		}
+		run[key] = val
 		last = idx
 		pos += m[1]
 	}
-	if !ownURL {
+	_, hasURL := run["og:url"]
+	_, hasType := run["og:type"]
+	_, hasSite := run["og:site_name"]
+	_, hasLocale := run["og:locale"]
+	if !hasURL && !(hasType && hasSite && hasLocale) {
 		return span{}, false
 	}
 	return span{at, pos}, true
@@ -117,8 +188,12 @@ func unprepareCmd(args []string) int {
 		usage()
 		return 1
 	}
-	if st, err := os.Stat(*dir); err != nil || !st.IsDir() {
-		fmt.Fprintln(os.Stderr, "erro: pasta inexistente:", *dir)
+	if !validDumpURL(*pageURL) {
+		fmt.Fprintln(os.Stderr, "erro: --url precisa ser http(s)://host/caminho/ com barra final:", *pageURL)
+		return 1
+	}
+	if st, err := os.Lstat(*dir); err != nil || !st.IsDir() {
+		fmt.Fprintln(os.Stderr, "erro: pasta inexistente ou symlink:", *dir)
 		return 1
 	}
 	if err := unprepareDir(*dir, *pageURL); err != nil {

@@ -69,15 +69,18 @@ func TestUnprepareRoundTripGoldens(t *testing.T) {
 
 func TestUnprepareRoundTripShapes(t *testing.T) {
 	url := "https://dumps.example.com/x/"
-	sp := prepareSpec{Title: "T & <x>", URL: url, Version: "abc", Authors: `[{"name":"A"}]`, Bar: true, Footer: true, OGImage: url + "t.jpg", OGAuthor: "A"}
+	sp := prepareSpec{Title: "T & <x>", URL: url, Version: "abc", Authors: `[{"name":"A"}]`, Bar: true, Footer: true, OGImage: "https://dumps.example.com/_/thumbs/x.jpg?v=1", OGAuthor: "A"}
 	docs := map[string]string{
-		"completo":      "<!doctype html><html><head><title>x</title></head><body><p>oi</p></body></html>",
-		"sem head":      "<html><body>y</body></html>",
-		"fragmento":     "<p>só um parágrafo</p>",
-		"bom":           "\xef\xbb\xbf<p>bom</p>",
-		"script body":   "<html><head></head><body><script>var s = '<body>';</script>fim</body></html>",
-		"og próprio":    `<html><head><meta property="og:title" content="meu"><meta name="description" content="d"></head><body>z</body></html>`,
-		"og em comment": "<html><head><!-- <head> --><title>c</title></head><body>w</body></html>",
+		"completo":        "<!doctype html><html><head><title>x</title></head><body><p>oi</p></body></html>",
+		"sem head":        "<html><body>y</body></html>",
+		"fragmento":       "<p>só um parágrafo</p>",
+		"bom":             "\xef\xbb\xbf<p>bom</p>",
+		"script body":     "<html><head></head><body><script>var s = '<body>';</script>fim</body></html>",
+		"og próprio":      `<html><head><meta property="og:title" content="meu"><meta name="description" content="d"></head><body>z</body></html>`,
+		"og em comment":   "<html><head><!-- <head> --><title>c</title></head><body>w</body></html>",
+		"og:url do autor": `<html><head><meta property="og:url" content="https://autor.example/canonico"><title>u</title></head><body>q</body></html>`,
+		"minificado com meta do autor depois do run": `<html><head><meta property="og:image" content="https://autor.example/i.png"><meta name="twitter:title" content="Titulo do autor"><meta name="twitter:description" content="Descricao do autor"><meta property="og:image:alt" content="alt do autor"><title>m</title></head><body>m</body></html>`,
+		"twitter:description do autor colado":        `<html><head><meta name="twitter:description" content="so do autor"><meta name="description" content="d"></head><body>t</body></html>`,
 	}
 	for name, doc := range docs {
 		t.Run(name, func(t *testing.T) {
@@ -97,6 +100,25 @@ func TestUnprepareRoundTripShapes(t *testing.T) {
 				t.Fatalf("não voltou ao original\nquer: %q\ntem:  %q", doc, got)
 			}
 		})
+	}
+}
+
+func TestUnprepareRefusesBadURLAndSymlinkDir(t *testing.T) {
+	dir := t.TempDir()
+	for _, u := range []string{"", "ftp://x.example.com/a/", "https://x.example.com/a", "https://x.example.com/a/?q=1", "x/a/"} {
+		if unprepareCmd([]string{"--dir", dir, "--url", u}) != 1 {
+			t.Fatalf("url %q deveria ser recusada", u)
+		}
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if unprepareCmd([]string{"--dir", link, "--url", "https://x.example.com/a/"}) != 1 {
+		t.Fatal("--dir symlink deveria ser recusado")
+	}
+	if unprepareCmd([]string{"--dir", dir, "--url", "https://x.example.com/a/"}) != 0 {
+		t.Fatal("pasta e url válidas deveriam passar")
 	}
 }
 
