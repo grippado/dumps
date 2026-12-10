@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+SELF="$(realpath "${BASH_SOURCE[0]}")"
 DUMPSD_SRC="$REPO_ROOT/server"
 BAR_JS="$REPO_ROOT/web/dumps-bar.js"
 GA_JS="$REPO_ROOT/web/dumps-ga.js"
@@ -219,6 +220,8 @@ Uso:
   dumps edit <id> --title <texto>
   dumps rm <id>
   dumps regen                        regenera home e listagem a partir dos manifests
+  dumps pull <id>... --from <destino> [--dry] [--force]   traz do destino remoto para o dumps local (sem sobrescrever o que existe)
+  dumps pull --all --from <destino> [--dry] [--force]     traz tudo que existe no remoto e falta no local
   dumps install-dumpsd               compila o dumpsd, instala no servidor e atualiza o serviço
   dumps rollback-dumpsd              volta ao dumpsd guardado pelo install-dumpsd e reinicia o serviço (sem DUMPS_SERVICE=none)
   dumps serve-local                  serve home e dumps em $LISTEN e o admin em $ADMIN_LISTEN (só com DUMPS_HOST=local)
@@ -237,6 +240,9 @@ archive tira o dump da home pública sem tirar do ar; unarchive devolve.
 --hidden publica já arquivado: o link funciona, mas o dump não entra na home.
 edit troca o título na home e na listagem; a barra do HTML só muda no próximo publish.
 Home e listagem são montadas no servidor pelo dumpsd, o único escritor.
+pull é uma importação pontual, só do remoto para o local: lê o destino --from por ssh (o transporte https não lê),
+desfaz a barra, o rodapé e o Open Graph que o servidor injetou, e publica no dumps local com o mesmo id, título e
+estado (arquivado ou não). --to escolhe o dumps local que recebe. Sem --force, um id que já existe no local é pulado.
 
 Publica em $BASE_URL/<id>/ e mantém a listagem privada em $LIST_URL
 
@@ -1253,6 +1259,197 @@ verify_instance() {
   echo "instância saudável: ${DEST:-$BASE_URL}"
 }
 
+pull_source() {
+  bash "$SELF" --to "$PULL_FROM" "$@"
+}
+
+pull_source_guard() {
+  [[ "$TRANSPORT" != https ]] || die 1 "o destino ${DEST:-de origem} usa DUMPS_TRANSPORT=https; esse transporte só publica e não lê conteúdo nem manifests do servidor, então o pull não consegue ler dele. Use um destino ssh"
+  preflight_ssh
+}
+
+pull_list_source() {
+  [[ $# -eq 0 ]] || die 1 "verbo interno"
+  pull_source_guard
+  local raw rc=0
+  raw="$(fetch_manifests)" || rc=$?
+  [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+  [[ $rc -eq 0 ]] || die 4 "falha ao ler os manifests de $HOST"
+  printf '%s\n' "$raw"
+}
+
+pull_get_source() {
+  [[ $# -ge 2 ]] || die 1 "verbo interno"
+  pull_source_guard
+  local out="$1" id rc
+  shift
+  for id in "$@"; do
+    valid_id "$id" || die 1 "id inválido: $id"
+    mkdir -p "$out/$id/content"
+    rc=0
+    if [[ "$HOST" == "local" ]]; then
+      rsync -rp "$ROOT/dumps/$id/" "$out/$id/content/" || rc=$?
+    else
+      rsync -rpz -e "ssh ${SSH_OPTS[*]}" "$HOST:$ROOT/dumps/$id/" "$out/$id/content/" || rc=$?
+    fi
+    [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+    [[ $rc -eq 0 ]] || die 4 "falha ao copiar o conteúdo de $id"
+    rc=0
+    remote "cat 'dumps-meta/$id.json'" >"$out/$id/manifest.json" || rc=$?
+    [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+    [[ $rc -eq 0 ]] || die 4 "falha ao ler o manifest de $id"
+  done
+}
+
+pull_cleanup() {
+  [[ -z "${PULL_WORK:-}" ]] || rm -rf "$PULL_WORK"
+}
+
+pull_one() {
+  local id="$1" work="$2" dir mf url entry kind title locked auto archived_local
+  local -a args=() base=(bash "$SELF")
+  [[ -z "$DEST" ]] || base+=(--to "$DEST")
+  dir="$work/$id/content"
+  mf="$work/$id/manifest.json"
+  [[ -s "$mf" && -d "$dir" ]] || { echo "falhou: $id (conteúdo ou manifest ausente)" >&2; return 1; }
+  url="$(jq -r '.url // empty' "$mf" 2>/dev/null || true)"
+  if ! valid_url "${url%/"$id"/}" || [[ "$url" != */"$id"/ ]]; then
+    echo "falhou: $id (url do manifest fora do formato esperado)" >&2
+    return 1
+  fi
+  "$ROOT/bin/dumpsd" unprepare --dir "$dir" --url "$url" || { echo "falhou: $id (não consegui desfazer a barra)" >&2; return 1; }
+  kind="$(jq -r '.kind // "dir"' "$mf")"
+  entry="$dir/index.html"
+  [[ -f "$entry" ]] || { echo "falhou: $id (sem index.html)" >&2; return 1; }
+  title="$(jq -r '.title // empty' "$mf")"
+  locked="$(jq -r '.title_locked // false' "$mf")"
+  auto="$(html_title "$entry")"
+  if [[ -n "$title" && ( "$locked" == true || "$title" != "$auto" ) ]]; then
+    args+=(--title "$title")
+  fi
+  [[ "$(jq -r 'if .bar == false then "false" else "true" end' "$mf")" == true ]] || args+=(--no-bar)
+  [[ "$(jq -r 'if .footer == false then "false" else "true" end' "$mf")" == true ]] || args+=(--no-footer)
+  [[ "$(jq -r '.archived // false' "$mf")" != true ]] || args+=(--hidden)
+  local src_kind line
+  src_kind="$(jq -r '.source // empty' "$mf")"
+  [[ "$src_kind" != cli && "$src_kind" != agent ]] || args+=(--source "$src_kind")
+  while IFS= read -r line; do
+    [[ -z "$line" ]] || args+=(--author "$line")
+  done < <(jq -r '(.authors // [])[] | select(.name != null) | .name + (if (.url // "") != "" then "|" + .url else "" end)' "$mf")
+  local pub="$dir"
+  [[ "$kind" != file ]] || pub="$entry"
+  local out rc=0
+  out="$("${base[@]}" publish "$pub" --id "$id" "${args[@]+"${args[@]}"}")" || rc=$?
+  [[ $rc -eq 0 ]] || { echo "falhou: $id (publish saiu $rc)" >&2; return 1; }
+  if [[ "$(jq -r '.archived // false' "$mf")" != true ]]; then
+    archived_local="$(jq -r '.archived // false' "$ROOT/dumps-meta/$id.json" 2>/dev/null || echo false)"
+    if [[ "$archived_local" == true ]]; then
+      "${base[@]}" unarchive "$id" >/dev/null || { echo "falhou: $id (trazido, mas não consegui desarquivar)" >&2; return 1; }
+    fi
+  fi
+  echo "trazido: $id $out"
+}
+
+pull_dumps() {
+  local from="" all=false dry=false force=false id
+  local -a ids=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --from) [[ $# -ge 2 ]] || die 1 "--from precisa de valor"; from="$2"; shift 2 ;;
+      --all) all=true; shift ;;
+      --dry) dry=true; shift ;;
+      --force) force=true; shift ;;
+      -*) die 1 "opção desconhecida: $1" ;;
+      *) valid_id "$1" || die 1 "id inválido: $1"; ids+=("$1"); shift ;;
+    esac
+  done
+  [[ -n "$from" ]] || die 1 "uso: dumps pull <id>... --from <destino> [--dry] [--force]  (ou --all no lugar dos ids)"
+  valid_dest "$from" || die 1 "destino inválido: $from"
+  [[ -f "$DEST_DIR/$from.conf" ]] || die 1 "destino desconhecido: $from (veja: dumps dest list)"
+  if [[ "$all" == true ]]; then
+    [[ ${#ids[@]} -eq 0 ]] || die 1 "use --all ou ids, não os dois"
+  else
+    [[ ${#ids[@]} -gt 0 ]] || die 1 "uso: dumps pull <id>... --from <destino> [--dry] [--force]  (ou --all no lugar dos ids)"
+  fi
+  [[ "$HOST" == local ]] || die 1 "o pull grava no dumps local, mas o destino em uso tem DUMPS_HOST=$HOST; use --to <destino local> ou rode sem --to com o ambiente local"
+  PULL_FROM="$from"
+  same_origin_urls "$BASE_URL" "$(config_value "$DEST_DIR/$from.conf" DUMPS_URL)" && die 1 "origem e destino são a mesma instância ($BASE_URL)"
+
+  local src_json local_json rc=0
+  src_json="$(pull_source _pull-list)" || exit $?
+  jq -e 'type == "array"' <<<"$src_json" >/dev/null 2>&1 || die 4 "resposta inesperada de $from ao listar os dumps"
+  require_url
+  local_json="$(fetch_manifests)" || rc=$?
+  [[ $rc -eq 0 ]] || die 4 "falha ao ler os manifests locais"
+
+  local -a todo=() missing=()
+  local row action state title
+  if [[ "$all" == true ]]; then
+    while IFS= read -r id; do
+      valid_id "$id" || { echo "aviso: id inválido no remoto, ignorado: $id" >&2; continue; }
+      ids+=("$id")
+    done < <(jq -r --argjson loc "$local_json" '($loc | map(.id)) as $l | .[] | select(.id as $i | ($l | index($i)) == null) | .id' <<<"$src_json")
+  fi
+  local seen=" "
+  local -a plan=()
+  if [[ ${#ids[@]} -gt 0 ]]; then
+    for id in "${ids[@]}"; do
+      [[ "$seen" != *" $id "* ]] || continue
+      seen="$seen$id "
+      if ! jq -e --arg id "$id" 'any(.[]; .id == $id)' <<<"$src_json" >/dev/null; then
+        missing+=("$id")
+        continue
+      fi
+      if jq -e --arg id "$id" 'any(.[]; .id == $id)' <<<"$local_json" >/dev/null; then
+        if [[ "$force" == true ]]; then action="sobrescrever"; else action="pular"; fi
+      else
+        action="trazer"
+      fi
+      plan+=("$action:$id")
+    done
+  fi
+  [[ ${#missing[@]} -eq 0 ]] || die 1 "não existe em $from: ${missing[*]}"
+
+  local n_pull=0 n_skip=0 n_fail=0
+  if [[ ${#plan[@]} -gt 0 ]]; then
+    for row in "${plan[@]}"; do
+      action="${row%%:*}"
+      id="${row#*:}"
+      state="$(jq -r --arg id "$id" '.[] | select(.id == $id) | if .archived then "arquivado" else "ativo" end' <<<"$src_json")"
+      title="$(jq -r --arg id "$id" '.[] | select(.id == $id) | .title // ""' <<<"$src_json")"
+      if [[ "$action" == pular ]]; then
+        printf '%-13s %-12s %-9s %s\n' "pular" "$id" "$state" "já existe no local; use --force para sobrescrever"
+        n_skip=$((n_skip + 1))
+      else
+        printf '%-13s %-12s %-9s %s\n' "$action" "$id" "$state" "$title"
+        todo+=("$id")
+        n_pull=$((n_pull + 1))
+      fi
+    done
+  fi
+  if [[ "$dry" == true ]]; then
+    echo "simulação: $n_pull a trazer, $n_skip a pular; nada foi gravado"
+    return 0
+  fi
+  if [[ $n_pull -eq 0 ]]; then
+    echo "nada para trazer: $n_skip pulado(s)"
+    return 0
+  fi
+
+  preflight
+  require_dumpsd_capability prepare
+  require_dumpsd_capability activate
+  require_dumpsd_capability unprepare
+  PULL_WORK="$(mktemp -d)"
+  trap pull_cleanup EXIT
+  pull_source _pull-get "$PULL_WORK" "${todo[@]}" || exit $?
+  for id in "${todo[@]}"; do
+    pull_one "$id" "$PULL_WORK" || n_fail=$((n_fail + 1))
+  done
+  echo "pull: $((n_pull - n_fail)) trazido(s), $n_skip pulado(s), $n_fail falha(s)"
+  [[ $n_fail -eq 0 ]] || exit 4
+}
+
 remove_dump() {
   [[ $# -eq 1 ]] || die 1 "uso: dumps rm <id>"
   dumpsd_apply delete "$1" "removido"
@@ -1265,7 +1462,7 @@ main() {
   if [[ "$TRANSPORT" == "https" ]]; then
     case "$cmd" in
       publish|config|dest|install-agent|-h|--help|help) ;;
-      list|archive|unarchive|edit|rm|regen|verify|install-dumpsd|rollback-dumpsd|serve-local)
+      list|archive|unarchive|edit|rm|regen|pull|verify|install-dumpsd|rollback-dumpsd|serve-local)
         die 1 "o verbo '$cmd' precisa de ssh e não existe com DUMPS_TRANSPORT=https; com esse transporte só publish, config, dest e install-agent funcionam" ;;
     esac
   fi
@@ -1277,6 +1474,9 @@ main() {
     edit) edit_dump "$@" ;;
     rm) remove_dump "$@" ;;
     regen) regen_dump_pages "$@" ;;
+    pull) pull_dumps "$@" ;;
+    _pull-list) pull_list_source "$@" ;;
+    _pull-get) pull_get_source "$@" ;;
     install-dumpsd) install_dumpsd "$@" ;;
     rollback-dumpsd) rollback_dumpsd "$@" ;;
     serve-local) serve_local "$@" ;;
