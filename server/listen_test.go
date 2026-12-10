@@ -76,31 +76,27 @@ func TestServeListenAnyWiring(t *testing.T) {
 		}
 		return out
 	}
-	refused := map[string][]string{
-		"0.0.0.0 sem flag com access":  join(base, access, []string{"--listen", "0.0.0.0:8090"}),
-		"0.0.0.0 sem flag com none":    join(base, []string{"--auth", "none", "--listen", "0.0.0.0:8090"}),
-		"flag com none":                join(base, []string{"--auth", "none", "--listen-any", "--listen", "0.0.0.0:8090"}),
-		"flag com tailscale":           join(base, []string{"--auth", "tailscale", "--listen-any", "--listen", "0.0.0.0:8090"}),
-		"flag com tailscale sem allow": join(base, []string{"--auth", "tailscale", "--listen-any"}),
-	}
-	for name, args := range refused {
-		if code := run(args); code != 1 {
-			t.Errorf("%s: saída %d, esperava 1", name, code)
-		}
-	}
-
 	busy, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
-		t.Skip("sem bind em 0.0.0.0:", err)
+		t.Fatalf("não consegui ocupar uma porta: %v", err)
 	}
 	defer busy.Close()
 	addr := busy.Addr().String()
 	root := t.TempDir()
+	refused := map[string][]string{
+		"0.0.0.0 sem flag com access":  join(base, access, []string{"--listen", addr, "--root", root}),
+		"0.0.0.0 sem flag com none":    join(base, []string{"--auth", "none", "--listen", addr, "--root", root}),
+		"flag com none":                join(base, []string{"--auth", "none", "--listen-any", "--listen", addr, "--root", root}),
+		"flag com tailscale":           join(base, []string{"--auth", "tailscale", "--listen-any", "--listen", addr, "--root", root}),
+		"flag com tailscale com allow": join(base, []string{"--auth", "tailscale", "--allow", "ada@example.com", "--listen-any", "--listen", addr, "--root", root}),
+	}
+	for name, args := range refused {
+		if code := run(args); code != 1 {
+			t.Errorf("%s: saída %d, esperava 1 (4 significa que o guard sumiu e o bind foi tentado)", name, code)
+		}
+	}
 	if code := run(join(base, access, []string{"--listen-any", "--listen", addr, "--root", root})); code != 4 {
 		t.Fatalf("com access e --listen-any a validação devia passar e o bind falhar (4), veio %d", code)
-	}
-	if code := run(join(base, access, []string{"--listen", addr, "--root", root})); code != 1 {
-		t.Fatalf("sem --listen-any o endereço fora do loopback devia ser recusado (1), veio %d", code)
 	}
 }
 
@@ -145,6 +141,17 @@ func TestHealthzServesNothingFromDumps(t *testing.T) {
 	before := listTree(t, root)
 	for _, role := range []string{roleAPI, rolePublic, roleAdmin} {
 		s := &server{root: root, baseURL: testBase, origin: testOrigin, auth: noAuth{}, role: role, logf: t.Logf}
+		control := httptest.NewRecorder()
+		cr := httptest.NewRequest("GET", "/healthz/", nil)
+		cr.RemoteAddr = "127.0.0.1:1"
+		s.ServeHTTP(control, cr)
+		if role == rolePublic {
+			if control.Body.String() != "segredo-do-dump" {
+				t.Errorf("controle: o dump healthz devia sair pelo caminho de dumps: %d %q", control.Code, control.Body.String())
+			}
+		} else if control.Code != http.StatusNotFound || control.Body.String() == "ok\n" {
+			t.Errorf("controle role %q: /healthz/ não é o probe: %d %q", role, control.Code, control.Body.String())
+		}
 		for _, path := range []string{"/healthz", "/healthz?x=1"} {
 			r := httptest.NewRequest("GET", path, nil)
 			r.RemoteAddr = "127.0.0.1:1"
