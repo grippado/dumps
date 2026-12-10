@@ -52,7 +52,7 @@ publisher. The account and workspace control who can see a native artifact or Si
 - Footer with the dump URL and authors.
 - Open Graph and Twitter card tags injected into every published HTML file, with a thumbnail as preview image.
 - Optional GA4 (`DUMPS_GA_ID`).
-- Private admin listing behind a login (Cloudflare Access or Tailscale): archive, unarchive, rename and delete.
+- Private admin listing behind a login (Cloudflare Access, Tailscale or an OIDC or IAP token with `dumpsd serve --auth jwt`): archive, unarchive, rename and delete.
 - Atomic publish with rollback: a failed publish leaves the previous version online.
 - Thumbnails rendered locally with headless Chrome or Chromium.
 - An agent skill, `dump-this`, that turns a request into a page and asks where to publish it: your registered destinations (`dumps dest add`), the harness native publisher or just the file.

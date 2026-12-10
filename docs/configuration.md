@@ -233,7 +233,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate publish-https`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and exits 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate publish-https auth-jwt`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and exits 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 

@@ -12,8 +12,8 @@ organization-controlled access. The two capabilities can be delivered independen
   renders the home, listing and admin from filesystem-backed metadata under a single-writer lock.
 - The artifact origin serves static HTML and is public unless the organization puts SSO, VPN or
   private routing in front of the complete origin.
-- The admin can verify Cloudflare Access or Tailscale identity. `DUMPS_AUTH` does not protect the
-  static artifact origin.
+- The admin can verify Cloudflare Access, Tailscale or (`dumpsd serve --auth jwt`) OIDC or IAP identity
+  with reader, publisher and admin roles. `DUMPS_AUTH` does not protect the static artifact origin.
 - An organization can use Google Workspace as an identity provider through Cloudflare Access
   today. This puts Google login and the Access policy at the network edge; dumps itself does not
   validate Google tokens. Apply Access separately to the artifact and admin origins.

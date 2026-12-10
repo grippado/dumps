@@ -59,7 +59,7 @@ dumpsd serve --base-url <url> --origin <url> --auth jwt \
 | `--jwt-issuer` | required | Exact `iss` of the token |
 | `--jwt-audience` | required | The token's `aud` (a string or a list) must contain this value |
 | `--jwt-jwks-url` | required | Where the public keys are fetched. It must be `https://`, and a redirect to anything but `https` is refused |
-| `--hd` | required | Google Workspace domain. The `hd` claim must be present and equal to it (compared in lowercase) |
+| `--hd` | required | Google Workspace domain. The `hd` claim must be present and equal to it. Domains are case-insensitive: both the flag value and the claim are lowercased before comparing, and an empty value is refused at startup |
 | `--jwt-header` | `Authorization` | Header that carries the token. `Authorization` takes `Bearer <token>`. Any other name (for example `X-Goog-Iap-Jwt-Assertion`) takes the bare token |
 | `--jwt-alg` | `RS256` | The only accepted algorithm: `RS256` or `ES256`. One value, so a token that names the other one is rejected |
 | `--jwt-groups-claim` | `groups` | Claim read for `@group` entries. A string or a list of strings |
@@ -70,7 +70,7 @@ The checks are the same fail-closed ones as `access` (same code): token present,
 - `email_verified`, when present, must be `true` (the boolean or the string `"true"`). Absent is accepted, since IAP tokens do not carry it.
 - The `email` claim must be present. It is lowercased and is the identity logged and recorded as `publisher` in the manifest.
 
-Typical values. Google sign-in: issuer `https://accounts.google.com`, JWKS `https://www.googleapis.com/oauth2/v3/certs`, `RS256`. Identity-Aware Proxy: issuer `https://cloud.google.com/iap`, JWKS `https://www.gstatic.com/iap/verify/public_key-jwk`, `ES256`, header `X-Goog-Iap-Jwt-Assertion`, audience `/projects/<number>/apps/<id>` (or the backend service form shown in the IAP settings). Confirm the current values in Google's documentation before you rely on them.
+Typical values, NOT VERIFIED against the providers and to be confirmed in Google's documentation before you rely on them (this includes IAP signing with `ES256`, its `iss`, JWKS URL and `aud` format, and the claim that IAP tokens carry no `email_verified`). Google sign-in: issuer `https://accounts.google.com`, JWKS `https://www.googleapis.com/oauth2/v3/certs`, `RS256`. Identity-Aware Proxy: issuer `https://cloud.google.com/iap`, JWKS `https://www.gstatic.com/iap/verify/public_key-jwk`, `ES256`, header `X-Goog-Iap-Jwt-Assertion`, audience `/projects/<number>/apps/<id>` (or the backend service form shown in the IAP settings).
 
 ### Roles
 
@@ -87,7 +87,7 @@ Each flag is repeatable, and each value is either an email (`ada@example.com`, c
 - Default: everyone who passes `hd` reads, nobody publishes, nobody administers. Publishing and the admin API are open only to who you list.
 - `--allow` narrows readers. A publisher or an admin does not need to be in it.
 - The role is checked after the login, the method and the `Origin`. A person without the role gets `403` and the log says which role was missing. The `404` for an unknown action and the `415` of the publish endpoint come only after the role check.
-- `--jwt-issuer`, `--jwt-audience`, `--jwt-jwks-url`, `--hd`, `--role-publisher` and `--role-admin` are refused with any other `--auth`, so a role list is never silently ignored.
+- `--jwt-issuer`, `--jwt-audience`, `--jwt-jwks-url`, `--hd`, `--jwt-header`, `--jwt-alg`, `--jwt-groups-claim`, `--role-publisher` and `--role-admin` are refused whenever they are passed with any other `--auth`, so a role list is never silently ignored.
 
 The other modes do not have roles: every identity they accept is both admin and publisher, as before.
 

@@ -54,7 +54,7 @@ controlam quem pode ver um Artifact ou Site nativo.
 - Rodapé com a URL do dump e os autores.
 - Tags Open Graph e Twitter card injetadas em cada arquivo HTML publicado, com a miniatura como imagem de prévia.
 - Google Analytics 4 opcional (`DUMPS_GA_ID`).
-- Listagem privada de admin atrás de login (Cloudflare Access ou Tailscale): arquivar, desarquivar, renomear e apagar.
+- Listagem privada de admin atrás de login (Cloudflare Access, Tailscale ou um token OIDC ou IAP com `dumpsd serve --auth jwt`): arquivar, desarquivar, renomear e apagar.
 - Publicação atômica com rollback: uma publicação que falha deixa a versão anterior no ar.
 - Miniaturas geradas localmente com Chrome ou Chromium headless.
 - Uma skill de agente, a `dump-this`, que transforma um pedido numa página e pergunta onde publicar: nos destinos que você registrou (`dumps dest add`), no publicador nativo do harness ou só no arquivo.

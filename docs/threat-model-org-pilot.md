@@ -9,7 +9,7 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 | Today | In the pilot |
 |-------|--------------|
 | Publish is ssh and rsync into a host | A pod has no ssh. Publishing needs an authenticated HTTPS path |
-| The only identity check in `dumpsd` is Cloudflare Access or Tailscale | Identity comes from the platform ingress and Google Workspace |
+| `dumpsd` checks identity with Cloudflare Access, Tailscale or, since slice 2, a signed OIDC or IAP token (`--auth jwt`, with `hd` and roles) | Identity comes from the platform ingress and Google Workspace |
 | `dumpsd serve` refuses any non-loopback `--listen` | An ingress and kubelet probes cannot reach a pod's loopback |
 | State is a directory with `flock` | A persistent volume, one writer |
 | Readers are public unless an upstream gate exists | Every route, readers included, must sit behind the gate |
@@ -91,7 +91,7 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 Items 1 to 6 come from the surfaces above and 7 to 10 from the access, storage and usage decisions. Each item is one vertical slice, in an order that unblocks the next.
 
 1. **Publish over HTTPS.** A `dumpsd` endpoint that accepts a bundle and a CLI transport that uses it, end to end on a local instance, with size cap, timeout and the publisher recorded in the manifest.
-2. **Identity-verifying auth mode.** A mode that verifies a signed OIDC or IAP style JWT, including `hd`, with an allowlist or group for roles. Used by the admin API and the publish endpoint.
+2. **Identity-verifying auth mode (done: `--auth jwt`).** A mode that verifies a signed OIDC or IAP style JWT, including `hd`, with an allowlist or group for roles. Used by the admin API and the publish endpoint.
 3. **Container-ready listener.** Resolve the loopback question (sidecar or opt-in flag) and ship the image with probes on `/healthz`.
 4. **Kubernetes packaging.** Manifests for one replica, `Recreate`, a `ReadWriteOnce` volume, a `NetworkPolicy`, snapshots, and the values the platform needs, with the organization's values kept private.
 5. **`verify` behind a login.** Let `dumps verify` authenticate, so promotion checks work on a gated instance.

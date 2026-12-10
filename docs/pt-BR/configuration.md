@@ -232,7 +232,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` imprime `render serve apply prepare activate publish-https`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e termina com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
+`capabilities` imprime `render serve apply prepare activate publish-https auth-jwt`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e termina com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
 
 ### render
 
@@ -275,7 +275,7 @@ Executa uma ação do admin pelo shell. `title` lê o novo título do stdin. Al�
 ### serve
 
 ```text
-dumpsd serve --base-url <url> --origin <url> [--listen <addr>] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|jwt|none] [--team <host>] [--aud <tag>] [--allow <login|email|@group>]... [--jwt-issuer <url>] [--jwt-audience <aud>] [--jwt-jwks-url <https-url>] [--hd <domain>] [--jwt-header <name>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <email|@group>]... [--role-admin <email|@group>]... [--static]
+dumpsd serve --base-url <url> --origin <url> [--listen <addr>] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|jwt|none] [--team <host>] [--aud <tag>] [--allow <login|e-mail|@grupo>]... [--jwt-issuer <url>] [--jwt-audience <aud>] [--jwt-jwks-url <url https>] [--hd <domínio>] [--jwt-header <nome>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <e-mail|@grupo>]... [--role-admin <e-mail|@grupo>]... [--static]
 ```
 
 Executa a API HTTP do admin.
