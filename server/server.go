@@ -59,6 +59,7 @@ func (e apiError) Error() string { return e.msg }
 func serveCmd(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	listen := fs.String("listen", "127.0.0.1:8090", "")
+	listenAny := fs.Bool("listen-any", false, "")
 	baseURL := fs.String("base-url", "", "")
 	team := fs.String("team", "", "")
 	aud := fs.String("aud", "", "")
@@ -77,10 +78,6 @@ func serveCmd(args []string) int {
 	fs.Var(&allow, "allow", "")
 	if err := fs.Parse(args); err != nil || *baseURL == "" || *origin == "" || fs.NArg() != 0 {
 		usage()
-		return 1
-	}
-	if !strings.HasPrefix(*listen, "127.0.0.1:") && !strings.HasPrefix(*listen, "localhost:") && !strings.HasPrefix(*listen, "[::1]:") {
-		fmt.Fprintln(os.Stderr, "erro: --listen precisa ser loopback (127.0.0.1, localhost ou [::1])")
 		return 1
 	}
 	var auth authenticator
@@ -111,8 +108,8 @@ func serveCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, "erro: --static exige --admin-listen numa porta diferente, para o admin ficar noutra origem que os dumps")
 		return 1
 	}
-	if *adminListen != "" && !strings.HasPrefix(*adminListen, "127.0.0.1:") && !strings.HasPrefix(*adminListen, "localhost:") && !strings.HasPrefix(*adminListen, "[::1]:") {
-		fmt.Fprintln(os.Stderr, "erro: --admin-listen precisa ser loopback")
+	if err := checkListen(*listen, *adminListen, *authMode, *listenAny); err != nil {
+		fmt.Fprintln(os.Stderr, "erro:", err)
 		return 1
 	}
 	pub.enabled = *publishOn
