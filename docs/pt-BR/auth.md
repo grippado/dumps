@@ -1,10 +1,10 @@
 # Autenticação do admin
 
-Os dumps publicados são estáticos e não têm login próprio. Uma instalação pode servi-los publicamente ou restringir todo o host de artefatos com uma policy externa de SSO ou VPN. `DUMPS_AUTH` vale só para a API do admin: o `dumpsd serve` confere toda requisição sob `/_dumps/api/` com um de três modos, escolhido com `--auth` (ou `DUMPS_AUTH` na configuração do CLI). O padrão é `access`.
+Os dumps publicados são estáticos e não têm login próprio. Uma instalação pode servi-los publicamente ou restringir todo o host de artefatos com uma policy externa de SSO ou VPN. `DUMPS_AUTH` vale só para a API do admin: o `dumpsd serve` confere toda requisição sob `/_dumps/api/` com um de quatro modos, escolhido com `--auth` (ou `DUMPS_AUTH` na configuração do CLI). O padrão é `access`.
 
 A página da listagem é HTML estático. Quem a protege é o login na frente do host do admin (Access, Tailscale), não o `dumpsd`. O host público não tem API. O `dumpsd serve` só escuta em loopback e recusa iniciar em outro endereço.
 
-Para um serviço instalado, `DUMPS_AUTH` é `access` ou `tailscale`. O CLI recusa `DUMPS_AUTH=none` para serviço.
+Para um serviço instalado, `DUMPS_AUTH` é `access` ou `tailscale`. O CLI recusa `DUMPS_AUTH=none` para serviço. O modo `jwt` é iniciado com flags do `dumpsd serve` (veja abaixo).
 
 A checagem de identidade vem primeiro. Uma falha devolve `403 acesso negado`, e o motivo vai para o log.
 
@@ -43,6 +43,54 @@ Usa a identidade que o `tailscale serve` coloca no header `Tailscale-User-Login`
 
 Este modo confia num header comum. Só é seguro quando o `tailscale serve` é o único caminho até o listener do admin. O `dumpsd` aceita o header de qualquer conexão em loopback, então não ponha nenhum outro proxy ou túnel na frente que possa repassar um `Tailscale-User-Login` enviado pelo cliente, e nunca chegue a ele por Funnel ou por um hostname público. Veja [exposure/alternatives.md](exposure/alternatives.md).
 
+## jwt (token OIDC ou IAP, Google Workspace)
+
+Configuração: só flags do `dumpsd serve`. O CLI ainda não grava este modo num serviço: `DUMPS_AUTH` continua aceitando `access` e `tailscale`, e o `install-dumpsd` recusa qualquer outro valor. Rode o `dumpsd serve --auth jwt` por conta própria (um arquivo de unit, um contêiner). Ele escuta em loopback por padrão; o `--listen-any` é aceito com este modo para um contêiner, veja [container.md](container.md).
+
+```text
+dumpsd serve --base-url <url> --origin <url> --auth jwt \
+  --jwt-issuer <issuer> --jwt-audience <aud> --jwt-jwks-url <url https> --hd <domínio> \
+  [--jwt-header <nome>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] \
+  [--role-publisher <e-mail|@grupo>]... [--role-admin <e-mail|@grupo>]... [--allow <e-mail|@grupo>]...
+```
+
+| Flag | Padrão | Significado |
+|------|--------|-------------|
+| `--jwt-issuer` | obrigatória | `iss` exato do token |
+| `--jwt-audience` | obrigatória | O `aud` do token (string ou lista) precisa conter este valor |
+| `--jwt-jwks-url` | obrigatória | De onde vêm as chaves públicas. Precisa ser `https://`, e um redirect para qualquer coisa que não seja `https` é recusado |
+| `--hd` | obrigatória | Domínio do Google Workspace. A claim `hd` precisa existir e ser igual a ele. Domínios não diferenciam maiúsculas: o valor da flag e a claim vão para minúsculas antes de comparar, e um valor vazio é recusado na inicialização |
+| `--jwt-header` | `Authorization` | Header que carrega o token. `Authorization` recebe `Bearer <token>`. Qualquer outro nome (por exemplo `X-Goog-Iap-Jwt-Assertion`) recebe o token puro |
+| `--jwt-alg` | `RS256` | O único algoritmo aceito: `RS256` ou `ES256`. Um valor só, então um token que declare o outro é recusado |
+| `--jwt-groups-claim` | `groups` | Claim lida nas entradas `@grupo`. Uma string ou uma lista de strings |
+
+As checagens são as mesmas do `access`, que nega por padrão (o mesmo código): token presente, com no máximo 16 KiB e três partes, o único algoritmo configurado (`none` e `HS256` são recusados), assinatura contra a chave do `kid` do token (chave RSA para `RS256`, chave P-256 para `ES256`; uma chave do outro tipo no conjunto é ignorada), `iss`, `aud`, `exp` obrigatório e `nbf` opcional com 60 segundos de tolerância. O cache de chaves também é o mesmo: renovação depois de uma hora, ao menos um minuto entre tentativas, chaves em cache valendo por até 24 horas depois da última busca bem-sucedida, `kid` desconhecido negado. Além disso, o `jwt` acrescenta:
+
+- `hd` precisa existir e ser igual a `--hd`.
+- `email_verified`, quando presente, precisa ser `true` (o booleano ou a string `"true"`). Ausente é aceito, porque tokens do IAP não o trazem.
+- A claim `email` precisa existir. Ela vai para minúsculas e é a identidade que aparece no log e é gravada como `publisher` no manifest.
+
+Valores típicos, NÃO VERIFICADOS contra os provedores e a confirmar na documentação do Google antes de depender deles (inclui a assinatura `ES256` do IAP, seu `iss`, a URL do JWKS e o formato do `aud`, e a afirmação de que tokens do IAP não trazem `email_verified`). Login do Google: issuer `https://accounts.google.com`, JWKS `https://www.googleapis.com/oauth2/v3/certs`, `RS256`. Identity-Aware Proxy: issuer `https://cloud.google.com/iap`, JWKS `https://www.gstatic.com/iap/verify/public_key-jwk`, `ES256`, header `X-Goog-Iap-Jwt-Assertion`, audience `/projects/<número>/apps/<id>` (ou a forma do serviço de backend mostrada nas configurações do IAP).
+
+### Papéis
+
+`jwt` é o único modo com papéis. São três, e cada um inclui o anterior:
+
+| Papel | Quem | O que pode |
+|-------|------|------------|
+| leitor | Quem passa nas checagens acima. Com `--allow`, só as pessoas e grupos listados | Autenticar. As chamadas da API exigem um papel maior |
+| publicador | Listado em `--role-publisher` (ou admin) | `POST /_dumps/api/publish` |
+| admin | Listado em `--role-admin` | `archive`, `unarchive`, `title`, `delete`, e também publicar |
+
+Cada flag é repetível, e cada valor é um e-mail (`ada@example.com`, comparado em minúsculas) ou `@<grupo>`, que casa quando a claim de grupos (`--jwt-groups-claim`) contém `<grupo>` (comparado em minúsculas). Um valor que não seja nenhum dos dois é recusado na inicialização. Um e-mail em `--allow` ou numa lista de papel não precisa estar no domínio de `--hd`, mas o token precisa.
+
+- Padrão: todo mundo que passa no `hd` lê, ninguém publica, ninguém administra. Publicar e a API do admin ficam abertos só a quem você listar.
+- `--allow` estreita os leitores. Um publicador ou um admin não precisa estar nela.
+- O papel é conferido depois do login, do método e do `Origin`. Quem não tem o papel recebe `403`, e o log diz qual papel faltou. O `404` de ação desconhecida e o `415` do endpoint de publicação só vêm depois da checagem de papel.
+- `--jwt-issuer`, `--jwt-audience`, `--jwt-jwks-url`, `--hd`, `--jwt-header`, `--jwt-alg`, `--jwt-groups-claim`, `--role-publisher` e `--role-admin` são recusadas sempre que passadas, com qualquer outro `--auth`, para que uma lista de papéis nunca seja ignorada em silêncio.
+
+Os outros modos não têm papéis: toda identidade que eles aceitam é admin e publicador, como antes.
+
 ## none
 
 Configuração: não há chave a definir para serviço. O `dumps serve-local` inicia o `dumpsd` com `--auth none` por conta própria e não lê `DUMPS_AUTH`.
@@ -79,6 +127,6 @@ Todas as respostas levam `Cache-Control: no-store` e `X-Content-Type-Options: no
 
 ## Pôr outro login na frente
 
-Não há modo embutido para outros proxies com identidade, como oauth2-proxy, um gateway OIDC ou basic auth. Pôr um na frente do host do admin não faz o `dumpsd` verificá-lo, e `--auth none` não é uma forma segura de combinar os dois (veja acima). Isso ainda não tem suporte nativo. Use `access` ou `tailscale`, ou gerencie os dumps pelo CLI por ssh (`dumps archive`, `edit`, `rm`), que não precisa de host do admin.
+O modo `jwt` cobre um proxy ou provedor que envie um token OIDC ou IAP assinado para um domínio do Google Workspace. Não há modo embutido para outros proxies com identidade, como oauth2-proxy ou basic auth. Pôr um na frente do host do admin não faz o `dumpsd` verificá-lo, e `--auth none` não é uma forma segura de combinar os dois (veja acima). Isso ainda não tem suporte nativo. Use `access`, `tailscale` ou `jwt`, ou gerencie os dumps pelo CLI por ssh (`dumps archive`, `edit`, `rm`), que não precisa de host do admin.
 
-Uma forma segura de acrescentar outro provedor seria um modo novo no `dumpsd`, que valide a identidade dentro do próprio binário.
+Uma forma segura de acrescentar outro provedor é um modo no `dumpsd` que valide a identidade dentro do próprio binário, como o `jwt` faz.

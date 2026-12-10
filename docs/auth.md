@@ -1,10 +1,10 @@
 # Admin authentication
 
-Published dumps are static and have no built-in login. A deployment can serve them publicly or restrict the entire artifact host with an upstream SSO or VPN policy. `DUMPS_AUTH` applies only to the admin API: `dumpsd serve` checks every request under `/_dumps/api/` with one of three modes, chosen with `--auth` (or `DUMPS_AUTH` in the CLI config). The default is `access`.
+Published dumps are static and have no built-in login. A deployment can serve them publicly or restrict the entire artifact host with an upstream SSO or VPN policy. `DUMPS_AUTH` applies only to the admin API: `dumpsd serve` checks every request under `/_dumps/api/` with one of four modes, chosen with `--auth` (or `DUMPS_AUTH` in the CLI config). The default is `access`.
 
 The listing page is static HTML. Its protection is the login in front of the admin host (Access, Tailscale), not `dumpsd`. The public host has no API. `dumpsd serve` only listens on loopback and refuses to start on any other address.
 
-For an installed service, `DUMPS_AUTH` is `access` or `tailscale`. The CLI refuses `DUMPS_AUTH=none` for a service.
+For an installed service, `DUMPS_AUTH` is `access` or `tailscale`. The CLI refuses `DUMPS_AUTH=none` for a service. The `jwt` mode is started with `dumpsd serve` flags (see below).
 
 The identity check runs first. A failure returns `403 acesso negado`, and the reason is written to the log.
 
@@ -43,6 +43,54 @@ Uses the identity that `tailscale serve` adds in the `Tailscale-User-Login` head
 
 This mode trusts a plain header. It is safe only when `tailscale serve` is the only way to reach the admin listener. `dumpsd` accepts the header from any loopback connection, so do not put any other proxy or tunnel in front of it that could pass a client-supplied `Tailscale-User-Login` through, and never reach it through Funnel or a public hostname. See [exposure/alternatives.md](exposure/alternatives.md).
 
+## jwt (OIDC or IAP token, Google Workspace)
+
+Config: flags of `dumpsd serve` only. The CLI does not write this mode into a service yet: `DUMPS_AUTH` still accepts `access` and `tailscale`, and `install-dumpsd` refuses anything else. Run `dumpsd serve --auth jwt` yourself (a unit file, a container). It binds to loopback by default; `--listen-any` is accepted with this mode for a container, see [container.md](container.md).
+
+```text
+dumpsd serve --base-url <url> --origin <url> --auth jwt \
+  --jwt-issuer <issuer> --jwt-audience <aud> --jwt-jwks-url <https url> --hd <domain> \
+  [--jwt-header <name>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] \
+  [--role-publisher <email|@group>]... [--role-admin <email|@group>]... [--allow <email|@group>]...
+```
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--jwt-issuer` | required | Exact `iss` of the token |
+| `--jwt-audience` | required | The token's `aud` (a string or a list) must contain this value |
+| `--jwt-jwks-url` | required | Where the public keys are fetched. It must be `https://`, and a redirect to anything but `https` is refused |
+| `--hd` | required | Google Workspace domain. The `hd` claim must be present and equal to it. Domains are case-insensitive: both the flag value and the claim are lowercased before comparing, and an empty value is refused at startup |
+| `--jwt-header` | `Authorization` | Header that carries the token. `Authorization` takes `Bearer <token>`. Any other name (for example `X-Goog-Iap-Jwt-Assertion`) takes the bare token |
+| `--jwt-alg` | `RS256` | The only accepted algorithm: `RS256` or `ES256`. One value, so a token that names the other one is rejected |
+| `--jwt-groups-claim` | `groups` | Claim read for `@group` entries. A string or a list of strings |
+
+The checks are the same fail-closed ones as `access` (same code): token present, at most 16 KiB, three parts, the single configured algorithm (`none` and `HS256` are rejected), signature against the key with the token's `kid` (an RSA key for `RS256`, a P-256 key for `ES256`; a key of the other type in the key set is ignored), `iss`, `aud`, mandatory `exp` and optional `nbf` with 60 seconds of leeway. The key cache is the same: refresh after one hour, at least a minute between attempts, cached keys usable up to 24 hours after the last good fetch, unknown `kid` denied. On top of that, `jwt` adds:
+
+- `hd` must be present and equal to `--hd`.
+- `email_verified`, when present, must be `true` (the boolean or the string `"true"`). Absent is accepted, since IAP tokens do not carry it.
+- The `email` claim must be present. It is lowercased and is the identity logged and recorded as `publisher` in the manifest.
+
+Typical values, NOT VERIFIED against the providers and to be confirmed in Google's documentation before you rely on them (this includes IAP signing with `ES256`, its `iss`, JWKS URL and `aud` format, and the claim that IAP tokens carry no `email_verified`). Google sign-in: issuer `https://accounts.google.com`, JWKS `https://www.googleapis.com/oauth2/v3/certs`, `RS256`. Identity-Aware Proxy: issuer `https://cloud.google.com/iap`, JWKS `https://www.gstatic.com/iap/verify/public_key-jwk`, `ES256`, header `X-Goog-Iap-Jwt-Assertion`, audience `/projects/<number>/apps/<id>` (or the backend service form shown in the IAP settings).
+
+### Roles
+
+`jwt` is the only mode with roles. There are three, each one including the one before it:
+
+| Role | Who | What it can do |
+|------|-----|----------------|
+| reader | Anyone who passes the checks above. With `--allow`, only the listed people and groups | Authenticate. The API calls themselves need a higher role |
+| publisher | Listed in `--role-publisher` (or admin) | `POST /_dumps/api/publish` |
+| admin | Listed in `--role-admin` | `archive`, `unarchive`, `title`, `delete`, and also publish |
+
+Each flag is repeatable, and each value is either an email (`ada@example.com`, compared in lowercase) or `@<group>`, which matches when the group claim (`--jwt-groups-claim`) contains `<group>` (compared in lowercase). A value that is neither is refused at startup. An email in `--allow` or in a role list does not need to be in the `--hd` domain, but the token still has to be.
+
+- Default: everyone who passes `hd` reads, nobody publishes, nobody administers. Publishing and the admin API are open only to who you list.
+- `--allow` narrows readers. A publisher or an admin does not need to be in it.
+- The role is checked after the login, the method and the `Origin`. A person without the role gets `403` and the log says which role was missing. The `404` for an unknown action and the `415` of the publish endpoint come only after the role check.
+- `--jwt-issuer`, `--jwt-audience`, `--jwt-jwks-url`, `--hd`, `--jwt-header`, `--jwt-alg`, `--jwt-groups-claim`, `--role-publisher` and `--role-admin` are refused whenever they are passed with any other `--auth`, so a role list is never silently ignored.
+
+The other modes do not have roles: every identity they accept is both admin and publisher, as before.
+
 ## none
 
 Config: there is no key to set for a service. `dumps serve-local` starts `dumpsd` with `--auth none` by itself and does not read `DUMPS_AUTH`.
@@ -79,6 +127,6 @@ Responses are sent with `Cache-Control: no-store` and `X-Content-Type-Options: n
 
 ## Fronting with something else
 
-There is no built-in mode for other identity-aware proxies such as oauth2-proxy, an OIDC gateway or basic auth. Using one in front of the admin host does not make `dumpsd` verify it, and `--auth none` is not a safe way to combine them (see above). This is not supported natively yet. Use `access` or `tailscale`, or manage dumps from the CLI over ssh (`dumps archive`, `edit`, `rm`), which needs no admin host.
+The `jwt` mode covers a proxy or provider that sends a signed OIDC or IAP token for a Google Workspace domain. There is no built-in mode for other identity-aware proxies such as oauth2-proxy or basic auth. Using one in front of the admin host does not make `dumpsd` verify it, and `--auth none` is not a safe way to combine them (see above). This is not supported natively yet. Use `access`, `tailscale` or `jwt`, or manage dumps from the CLI over ssh (`dumps archive`, `edit`, `rm`), which needs no admin host.
 
-A safe way to add another provider would be a new mode in `dumpsd` that validates the identity inside the binary.
+A safe way to add another provider is a mode in `dumpsd` that validates the identity inside the binary, as `jwt` does.

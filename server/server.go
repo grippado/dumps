@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -74,8 +75,17 @@ func serveCmd(args []string) int {
 	fs.Int64Var(&pub.maxUnpacked, "publish-max-unpacked", pub.maxUnpacked, "")
 	fs.IntVar(&pub.maxFiles, "publish-max-files", pub.maxFiles, "")
 	fs.DurationVar(&pub.timeout, "publish-timeout", pub.timeout, "")
-	var allow listFlag
+	jwtIssuer := fs.String("jwt-issuer", "", "")
+	jwtAudience := fs.String("jwt-audience", "", "")
+	jwtJWKS := fs.String("jwt-jwks-url", "", "")
+	jwtHeader := fs.String("jwt-header", "Authorization", "")
+	jwtAlg := fs.String("jwt-alg", "RS256", "")
+	jwtGroups := fs.String("jwt-groups-claim", "groups", "")
+	hd := fs.String("hd", "", "")
+	var allow, rolePublishers, roleAdmins listFlag
 	fs.Var(&allow, "allow", "")
+	fs.Var(&rolePublishers, "role-publisher", "")
+	fs.Var(&roleAdmins, "role-admin", "")
 	if err := fs.Parse(args); err != nil || *baseURL == "" || *origin == "" || fs.NArg() != 0 {
 		usage()
 		return 1
@@ -94,11 +104,33 @@ func serveCmd(args []string) int {
 			set[strings.ToLower(strings.TrimSpace(a))] = true
 		}
 		auth = tailscaleAuth{allow: set}
+	case "jwt":
+		ja, err := newJWTAuth(*jwtIssuer, *jwtAudience, *jwtJWKS, *jwtHeader, *jwtAlg, *jwtGroups, *hd, allow, rolePublishers, roleAdmins)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "erro:", err)
+			return 1
+		}
+		auth = ja
 	case "none":
 		auth = noAuth{}
 	default:
-		fmt.Fprintln(os.Stderr, "erro: --auth precisa ser access, tailscale ou none")
+		fmt.Fprintln(os.Stderr, "erro: --auth precisa ser access, tailscale, jwt ou none")
 		return 1
+	}
+	if *authMode != "jwt" {
+		bad := ""
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "jwt-issuer", "jwt-audience", "jwt-jwks-url", "jwt-header", "jwt-alg", "jwt-groups-claim", "hd", "role-publisher", "role-admin":
+				if bad == "" {
+					bad = f.Name
+				}
+			}
+		})
+		if bad != "" {
+			fmt.Fprintf(os.Stderr, "erro: --%s só vale com --auth jwt\n", bad)
+			return 1
+		}
 	}
 	if *static && *authMode != "none" {
 		fmt.Fprintln(os.Stderr, "erro: --static só com --auth none (modo local); em produção, quem serve os arquivos é o proxy")
@@ -197,12 +229,13 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	user, err := s.auth.authenticate(r)
+	who, err := identify(s.auth, r)
 	if err != nil {
 		s.logf("negado %s %s: %v", r.Method, r.URL.Path, err)
 		reply(w, http.StatusForbidden, "acesso negado")
 		return
 	}
+	user := who.user
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		reply(w, http.StatusMethodNotAllowed, "use POST")
@@ -214,7 +247,17 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimPrefix(r.URL.Path, apiPrefix) == "publish" {
+		if !who.publisher {
+			s.logf("publish negado a %s: sem papel de publicador", user)
+			reply(w, http.StatusForbidden, "sem permissão para publicar")
+			return
+		}
 		s.servePublish(w, r, user)
+		return
+	}
+	if !who.admin {
+		s.logf("admin negado a %s: sem papel de admin", user)
+		reply(w, http.StatusForbidden, "sem permissão de admin")
 		return
 	}
 	ct := strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0])
@@ -367,4 +410,43 @@ func (s *server) remove(id string, allowOrphan bool) error {
 		return apiError{http.StatusOK, "apagado, mas home e listagem não foram regeneradas: " + err.Error()}
 	}
 	return nil
+}
+
+func newJWTAuth(issuer, aud, jwksURL, header, alg, groupsClaim, hd string, allow, publishers, admins []string) (jwtAuth, error) {
+	var zero jwtAuth
+	if issuer == "" || aud == "" || jwksURL == "" || hd == "" {
+		return zero, errors.New("--auth jwt exige --jwt-issuer, --jwt-audience, --jwt-jwks-url e --hd")
+	}
+	u, err := url.Parse(jwksURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return zero, errors.New("--jwt-jwks-url precisa ser https")
+	}
+	if alg != "RS256" && alg != "ES256" {
+		return zero, errors.New("--jwt-alg precisa ser RS256 ou ES256")
+	}
+	if !validHeaderName(header) {
+		return zero, errors.New("--jwt-header inválido")
+	}
+	if groupsClaim == "" {
+		return zero, errors.New("--jwt-groups-claim não pode ser vazio")
+	}
+	hd = strings.ToLower(strings.TrimSpace(hd))
+	if hd == "" || strings.ContainsAny(hd, "@ \t") {
+		return zero, errors.New("--hd precisa ser um domínio, como example.com")
+	}
+	verifier, err := newOIDCVerifier(issuer, aud, jwksURL, alg, hd, groupsClaim)
+	if err != nil {
+		return zero, err
+	}
+	a := jwtAuth{v: verifier, header: header}
+	if a.allow, err = parseRoleSet(allow); err != nil {
+		return zero, fmt.Errorf("--allow: %w", err)
+	}
+	if a.publishers, err = parseRoleSet(publishers); err != nil {
+		return zero, fmt.Errorf("--role-publisher: %w", err)
+	}
+	if a.admins, err = parseRoleSet(admins); err != nil {
+		return zero, fmt.Errorf("--role-admin: %w", err)
+	}
+	return a, nil
 }

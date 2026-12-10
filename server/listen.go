@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-var identityAuthModes = []string{"access"}
+var identityAuthModes = []string{"access", "jwt"}
 
 func verifiesIdentity(authMode string) bool {
 	for _, m := range identityAuthModes {

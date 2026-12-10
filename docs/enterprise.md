@@ -55,7 +55,9 @@ including the home and every artifact, before publishing. A private hostname wit
 route is another option when the organization has private DNS and a VPN.
 
 The admin is a separate access boundary. `DUMPS_AUTH=access` and `DUMPS_AUTH=tailscale` are the
-identity modes `dumpsd` can verify for the admin API. `DUMPS_AUTH=none` is only for local mode and
+identity modes the CLI installs for the admin API. `dumpsd serve --auth jwt` also verifies an OIDC or
+IAP token for a Google Workspace domain, with reader, publisher and admin roles, but it is started
+with `dumpsd` flags and not through `DUMPS_AUTH`. `DUMPS_AUTH=none` is only for local mode and
 must not be placed behind a proxy. Other identity-aware proxies are not natively verified by
 `dumpsd`; in that case, keep the admin origin unexposed and use the CLI over SSH. See the
 [authentication guide](auth.md), [Cloudflare guide](exposure/cloudflare.md) and

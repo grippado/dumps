@@ -13,7 +13,7 @@ The image is built for `linux/amd64` and `linux/arm64`. A pull request only buil
 | Sidecar proxy (recommended) | The platform already terminates login at a proxy in the pod | A second container in the same pod listens on the pod IP and forwards to `127.0.0.1:8090`. `dumpsd` keeps its loopback-only bind and does not change |
 | `--listen-any` | You want the kubelet and the ingress to reach `dumpsd` directly | `--listen-any` allows a non-loopback `--listen` or `--admin-listen`, and only when `--auth` verifies identity |
 
-The modes that verify identity are listed in one place in the code (`identityAuthModes` in `server/listen.go`). Today that is `access`. With `none` or `tailscale`, `--listen-any` is refused at startup, even on a loopback address, because both modes trust any request that arrives from loopback: behind a sidecar or a port forward every request would look local and be accepted. Do not use these two modes behind a sidecar either. Use an identity-verifying mode.
+The modes that verify identity are listed in one place in the code (`identityAuthModes` in `server/listen.go`). Today that is `access` and `jwt`. With `none` or `tailscale`, `--listen-any` is refused at startup, even on a loopback address, because both modes trust any request that arrives from loopback: behind a sidecar or a port forward every request would look local and be accepted. Do not use these two modes behind a sidecar either. Use an identity-verifying mode.
 
 `--listen-any` does not change anything else. The admin API and the publish endpoint still need the exact `Origin`, and `--publish` still refuses an origin equal to the base URL. `--static` still requires `--auth none` and is therefore never combined with `--listen-any`.
 

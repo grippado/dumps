@@ -9,7 +9,7 @@ Ela cobre um único formato de implantação: uma organização roda o dumps na 
 | Hoje | No piloto |
 |------|-----------|
 | Publicar é ssh e rsync para um host | Um pod não tem ssh. Publicar exige um caminho HTTPS autenticado |
-| A única checagem de identidade do `dumpsd` é Cloudflare Access ou Tailscale | A identidade vem do ingress da plataforma e do Google Workspace |
+| O `dumpsd` checa identidade com Cloudflare Access, Tailscale ou, desde a fatia 2, um token OIDC ou IAP assinado (`--auth jwt`, com `hd` e papéis) | A identidade vem do ingress da plataforma e do Google Workspace |
 | `dumpsd serve` recusa qualquer `--listen` fora do loopback, a menos que `--listen-any` esteja ligada, e a flag só é aceita com um modo de auth que verifica identidade | Um ingress e as probes do kubelet não alcançam o loopback do pod, o que o padrão sidecar ou o `--listen-any` resolve ([container.md](container.md)) |
 | O estado é um diretório com `flock` | Um volume persistente, um único escritor |
 | Leitores são públicos, a menos que exista um portão antes | Toda rota, leitores incluídos, precisa ficar atrás do portão |
@@ -91,7 +91,7 @@ Ela cobre um único formato de implantação: uma organização roda o dumps na 
 Os itens 1 a 6 vêm das superfícies acima e os 7 a 10 das decisões de acesso, armazenamento e uso. Cada item é uma fatia vertical, numa ordem que destrava a seguinte.
 
 1. **Publicar por HTTPS.** Um endpoint do `dumpsd` que aceita um bundle e um transporte do CLI que o usa, de ponta a ponta numa instância local, com teto de tamanho, timeout e o publicador gravado no manifest.
-2. **Modo de auth que verifica identidade.** Um modo que verifica um JWT assinado no estilo OIDC ou IAP, incluindo `hd`, com allowlist ou grupo para os papéis. Usado pela API admin e pelo endpoint de publicação.
+2. **Modo de auth que verifica identidade (feita: `--auth jwt`).** Um modo que verifica um JWT assinado no estilo OIDC ou IAP, incluindo `hd`, com allowlist ou grupo para os papéis. Usado pela API admin e pelo endpoint de publicação.
 3. **Listener pronto para contêiner.** Resolver a questão do loopback (sidecar ou flag de opt-in) e entregar a imagem com probes em `/healthz`. Feito: [container.md](container.md).
 4. **Empacotamento Kubernetes.** Manifests para uma réplica, `Recreate`, volume `ReadWriteOnce`, `NetworkPolicy`, snapshots e os valores que a plataforma pede, com os valores da organização mantidos em privado.
 5. **`verify` atrás de login.** Deixar o `dumps verify` se autenticar, para que as checagens de promoção funcionem numa instância com portão.

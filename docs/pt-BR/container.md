@@ -13,7 +13,7 @@ O `dumpsd serve` escuta em loopback por padrão, e o loopback de um contêiner n
 | Proxy sidecar (recomendado) | A plataforma já termina o login num proxy no pod | Um segundo contêiner no mesmo pod escuta no IP do pod e encaminha para `127.0.0.1:8090`. O `dumpsd` mantém o bind só em loopback e não muda |
 | `--listen-any` | Você quer que o kubelet e o ingress alcancem o `dumpsd` direto | `--listen-any` permite um `--listen` ou `--admin-listen` fora do loopback, e só quando o `--auth` verifica identidade |
 
-Os modos que verificam identidade ficam listados num único lugar do código (`identityAuthModes` em `server/listen.go`). Hoje é só `access`. Com `none` ou `tailscale`, o `--listen-any` é recusado na partida, até em endereço de loopback, porque os dois modos confiam em qualquer pedido que chegue do loopback: atrás de um sidecar ou de um port forward todo pedido pareceria local e seria aceito. Não use esses dois modos atrás de um sidecar também. Use um modo que verifica identidade.
+Os modos que verificam identidade ficam listados num único lugar do código (`identityAuthModes` em `server/listen.go`). Hoje são `access` e `jwt`. Com `none` ou `tailscale`, o `--listen-any` é recusado na partida, até em endereço de loopback, porque os dois modos confiam em qualquer pedido que chegue do loopback: atrás de um sidecar ou de um port forward todo pedido pareceria local e seria aceito. Não use esses dois modos atrás de um sidecar também. Use um modo que verifica identidade.
 
 O `--listen-any` não muda mais nada. A API admin e o endpoint de publicação continuam exigindo o `Origin` exato, e o `--publish` continua recusando uma origem igual à URL base. O `--static` continua exigindo `--auth none` e por isso nunca se combina com o `--listen-any`.
 

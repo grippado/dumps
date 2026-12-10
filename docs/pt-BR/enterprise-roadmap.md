@@ -12,8 +12,8 @@ acesso pela organização. As duas capacidades podem ser entregues de forma inde
   home, a listagem e o admin a partir de metadados no filesystem, sob um lock de escritor único.
 - A origem dos artefatos serve HTML estático e fica pública, a menos que a organização aplique
   SSO, VPN ou uma rota privada diante da origem inteira.
-- O admin pode validar identidade do Cloudflare Access ou do Tailscale. `DUMPS_AUTH` não protege
-  a origem dos artefatos estáticos.
+- O admin pode validar identidade do Cloudflare Access, do Tailscale ou (`dumpsd serve --auth jwt`) OIDC ou IAP,
+  com papéis de leitor, publicador e admin. `DUMPS_AUTH` não protege a origem dos artefatos estáticos.
 - A organização já pode usar Google Workspace como provedor de identidade pelo Cloudflare Access.
   O login Google e a política ficam na borda; o próprio dumps não valida tokens Google. Configure o
   Access separadamente nas origens dos artefatos e do admin.

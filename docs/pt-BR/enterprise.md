@@ -55,7 +55,9 @@ página. Para material da empresa, aplique SSO corporativo ou VPN diante de toda
 pública também serve quando a organização tem DNS privado e VPN.
 
 O admin tem uma fronteira de acesso separada. `DUMPS_AUTH=access` e `DUMPS_AUTH=tailscale` são os
-modos de identidade que o `dumpsd` consegue validar para a API do admin. `DUMPS_AUTH=none` vale só
+modos de identidade que o CLI instala para a API do admin. O `dumpsd serve --auth jwt` também valida
+um token OIDC ou IAP de um domínio do Google Workspace, com papéis de leitor, publicador e admin, mas
+é iniciado com flags do `dumpsd` e não por `DUMPS_AUTH`. `DUMPS_AUTH=none` vale só
 para o modo local e não pode ficar atrás de um proxy. O `dumpsd` não valida nativamente outros
 proxies com identidade; nesse caso, mantenha a origem do admin sem exposição e use o CLI por SSH.
 Veja o guia de [autenticação](auth.md), o guia de [Cloudflare](exposure/cloudflare.md) e as

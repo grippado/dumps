@@ -33,6 +33,9 @@ func TestCheckListenMatrix(t *testing.T) {
 		{"flag com access aceita ip do pod", "10.1.2.3:8090", "", "access", true, ""},
 		{"flag com access aceita ipv6", "[::]:8090", "", "access", true, ""},
 		{"flag com access mantem loopback", "127.0.0.1:8090", "", "access", true, ""},
+		{"flag com jwt aceita 0.0.0.0", "0.0.0.0:8090", "", "jwt", true, ""},
+		{"flag com jwt aceita admin fora do loopback", "127.0.0.1:8090", "0.0.0.0:8091", "jwt", true, ""},
+		{"jwt sem flag fora do loopback", "0.0.0.0:8090", "", "jwt", false, "--listen precisa ser loopback"},
 		{"flag com none recusa", "0.0.0.0:8090", "", "none", true, "--listen-any só vale com autenticação que verifica identidade"},
 		{"flag com tailscale recusa", "0.0.0.0:8090", "", "tailscale", true, "--listen-any só vale com autenticação que verifica identidade"},
 		{"flag com none recusa ate no loopback", "127.0.0.1:8090", "", "none", true, "--listen-any só vale com autenticação que verifica identidade"},
@@ -56,10 +59,12 @@ func TestCheckListenMatrix(t *testing.T) {
 }
 
 func TestIdentityAuthModes(t *testing.T) {
-	if !verifiesIdentity("access") {
-		t.Fatal("access verifica identidade")
+	for _, m := range []string{"access", "jwt"} {
+		if !verifiesIdentity(m) {
+			t.Fatalf("%q verifica identidade", m)
+		}
 	}
-	for _, m := range []string{"none", "tailscale", "", "jwt-typo"} {
+	for _, m := range []string{"none", "tailscale", "", "jwt-typo", "JWT"} {
 		if verifiesIdentity(m) {
 			t.Fatalf("%q não pode abrir o bind", m)
 		}
@@ -97,6 +102,13 @@ func TestServeListenAnyWiring(t *testing.T) {
 	}
 	if code := run(join(base, access, []string{"--listen-any", "--listen", addr, "--root", root})); code != 4 {
 		t.Fatalf("com access e --listen-any a validação devia passar e o bind falhar (4), veio %d", code)
+	}
+	jwt := []string{"--auth", "jwt", "--jwt-issuer", "https://issuer.example.com", "--jwt-audience", "aud", "--jwt-jwks-url", "https://issuer.example.com/jwks", "--hd", "example.com"}
+	if code := run(join(base, jwt, []string{"--listen", addr, "--root", root})); code != 1 {
+		t.Errorf("jwt sem flag em 0.0.0.0: saída %d, esperava 1", code)
+	}
+	if code := run(join(base, jwt, []string{"--listen-any", "--listen", addr, "--root", root})); code != 4 {
+		t.Fatalf("com jwt e --listen-any a validação devia passar e o bind falhar (4), veio %d", code)
 	}
 }
 

@@ -110,9 +110,9 @@ Como usa `flock`, o `dumpsd` mira sistemas Unix (Linux, macOS, Android).
 
 A página do admin é a listagem privada em `<DUMPS_LIST_URL>`. Em produção o padrão é `<DUMPS_URL>/_dumps/`, a menos que você defina `DUMPS_LIST_URL` com o host do admin. No modo local é `http://localhost:8091/_dumps/`. Os botões chamam `POST /_dumps/api/<archive|unarchive|title|delete>` com `{"id": "..."}` (mais `"title"` no caso de `title`).
 
-1. O navegador chega ao host do admin. Sua camada de login (Cloudflare Access, Tailscale) autentica o usuário.
+1. O navegador chega ao host do admin. Sua camada de login (Cloudflare Access, Tailscale, ou um proxy OIDC ou IAP com `--auth jwt`) autentica o usuário.
 2. O proxy encaminha `/_dumps/api/*` para o `dumpsd serve` em `127.0.0.1:8090` e serve `/_dumps/*` a partir da pasta da listagem.
-3. O `dumpsd` confere a identidade, o header `Origin`, o tipo de conteúdo e o corpo ([auth.md](auth.md)), depois altera o manifest sob o lock e refaz o render. Se o render falhar, o manifest anterior é restaurado.
+3. O `dumpsd` confere a identidade, o header `Origin`, o tipo de conteúdo e o corpo ([auth.md](auth.md)), depois (com `--auth jwt`, o papel de quem chamou) altera o manifest sob o lock e refaz o render. Se o render falhar, o manifest anterior é restaurado.
 
 No modo local não há proxy: o `dumpsd serve --auth none --static` tem dois listeners, os dumps em `DUMPS_LISTEN` e o admin (listagem e API) em `DUMPS_ADMIN_LISTEN`. A API só aceita a origem do admin, então o JavaScript de um dump não consegue chamá-la.
 

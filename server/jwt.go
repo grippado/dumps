@@ -2,6 +2,8 @@ package main
 
 import (
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
@@ -25,40 +27,74 @@ const (
 	maxTokenBytes = 16 << 10
 )
 
-type accessVerifier struct {
-	issuer   string
-	aud      string
-	certsURL string
-	client   *http.Client
-	now      func() time.Time
+type jwtVerifier struct {
+	issuer      string
+	aud         string
+	certsURL    string
+	alg         string
+	hd          string
+	groupsClaim string
+	client      *http.Client
+	now         func() time.Time
 
 	mu      sync.Mutex
-	keys    map[string]*rsa.PublicKey
+	keys    map[string]crypto.PublicKey
 	fetched time.Time
 	tried   time.Time
 }
 
+type accessVerifier = jwtVerifier
+
 type accessClaims struct {
-	Email      string `json:"email"`
-	CommonName string `json:"common_name"`
+	Email      string
+	CommonName string
+	Groups     []string
 }
 
 func newAccessVerifier(team, aud string) *accessVerifier {
 	issuer := "https://" + team
-	return &accessVerifier{
+	return &jwtVerifier{
 		issuer:   issuer,
 		aud:      aud,
 		certsURL: issuer + "/cdn-cgi/access/certs",
+		alg:      "RS256",
 		client:   newHTTPClient(),
 		now:      time.Now,
 	}
+}
+
+func newOIDCVerifier(issuer, aud, jwksURL, alg, hd, groupsClaim string) (*jwtVerifier, error) {
+	hd = strings.ToLower(strings.TrimSpace(hd))
+	if hd == "" {
+		return nil, errors.New("hd obrigatório")
+	}
+	client := *newHTTPClient()
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" {
+			return errors.New("redirect para fora de https")
+		}
+		if len(via) >= 3 {
+			return errors.New("redirects demais")
+		}
+		return nil
+	}
+	return &jwtVerifier{
+		issuer:      issuer,
+		aud:         aud,
+		certsURL:    jwksURL,
+		alg:         alg,
+		hd:          hd,
+		groupsClaim: groupsClaim,
+		client:      &client,
+		now:         time.Now,
+	}, nil
 }
 
 func b64(s string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(strings.TrimRight(s, "="))
 }
 
-func (v *accessVerifier) verify(token string) (accessClaims, error) {
+func (v *jwtVerifier) verify(token string) (accessClaims, error) {
 	var out accessClaims
 	if token == "" {
 		return out, errors.New("sem token")
@@ -81,7 +117,7 @@ func (v *accessVerifier) verify(token string) (accessClaims, error) {
 	if err := json.Unmarshal(hb, &header); err != nil {
 		return out, errors.New("header inválido")
 	}
-	if header.Alg != "RS256" {
+	if header.Alg != v.alg {
 		return out, fmt.Errorf("alg não aceito: %q", header.Alg)
 	}
 	sig, err := b64(parts[2])
@@ -93,7 +129,7 @@ func (v *accessVerifier) verify(token string) (accessClaims, error) {
 		return out, err
 	}
 	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if err := rsa.VerifyPKCS1v15(key, crypto.SHA256, sum[:], sig); err != nil {
+	if !verifySignature(v.alg, key, sum[:], sig) {
 		return out, errors.New("assinatura não confere")
 	}
 	cb, err := b64(parts[1])
@@ -106,6 +142,8 @@ func (v *accessVerifier) verify(token string) (accessClaims, error) {
 		Exp        *float64        `json:"exp"`
 		Nbf        *float64        `json:"nbf"`
 		Email      string          `json:"email"`
+		Verified   json.RawMessage `json:"email_verified"`
+		HD         *string         `json:"hd"`
 		CommonName string          `json:"common_name"`
 	}
 	if err := json.Unmarshal(cb, &claims); err != nil {
@@ -124,9 +162,61 @@ func (v *accessVerifier) verify(token string) (accessClaims, error) {
 	if claims.Nbf != nil && now.Add(clockLeeway).Before(time.Unix(int64(*claims.Nbf), 0)) {
 		return out, errors.New("token ainda não vale")
 	}
+	if v.hd != "" {
+		if claims.HD == nil || strings.ToLower(*claims.HD) != v.hd {
+			return out, errors.New("hd não confere")
+		}
+		if claims.Verified != nil && !verifiedTrue(claims.Verified) {
+			return out, errors.New("email não verificado")
+		}
+	}
+	if v.groupsClaim != "" {
+		var all map[string]json.RawMessage
+		if json.Unmarshal(cb, &all) == nil {
+			out.Groups = stringList(all[v.groupsClaim])
+		}
+	}
 	out.Email = claims.Email
 	out.CommonName = claims.CommonName
 	return out, nil
+}
+
+func verifySignature(alg string, key crypto.PublicKey, sum, sig []byte) bool {
+	switch alg {
+	case "RS256":
+		k, ok := key.(*rsa.PublicKey)
+		return ok && rsa.VerifyPKCS1v15(k, crypto.SHA256, sum, sig) == nil
+	case "ES256":
+		k, ok := key.(*ecdsa.PublicKey)
+		if !ok || len(sig) != 64 {
+			return false
+		}
+		r := new(big.Int).SetBytes(sig[:32])
+		s := new(big.Int).SetBytes(sig[32:])
+		return ecdsa.Verify(k, sum, r, s)
+	}
+	return false
+}
+
+func verifiedTrue(raw json.RawMessage) bool {
+	var b bool
+	if json.Unmarshal(raw, &b) == nil {
+		return b
+	}
+	var s string
+	return json.Unmarshal(raw, &s) == nil && s == "true"
+}
+
+func stringList(raw json.RawMessage) []string {
+	var one string
+	if json.Unmarshal(raw, &one) == nil {
+		return []string{one}
+	}
+	var many []string
+	if json.Unmarshal(raw, &many) == nil {
+		return many
+	}
+	return nil
 }
 
 func audContains(raw json.RawMessage, want string) bool {
@@ -145,7 +235,7 @@ func audContains(raw json.RawMessage, want string) bool {
 	return false
 }
 
-func (v *accessVerifier) key(kid string) (*rsa.PublicKey, error) {
+func (v *jwtVerifier) key(kid string) (crypto.PublicKey, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	now := v.now()
@@ -177,7 +267,7 @@ func (v *accessVerifier) key(kid string) (*rsa.PublicKey, error) {
 	return nil, errors.New("kid desconhecido")
 }
 
-func (v *accessVerifier) fetch() (map[string]*rsa.PublicKey, error) {
+func (v *jwtVerifier) fetch() (map[string]crypto.PublicKey, error) {
 	resp, err := v.client.Get(v.certsURL)
 	if err != nil {
 		return nil, err
@@ -192,29 +282,46 @@ func (v *accessVerifier) fetch() (map[string]*rsa.PublicKey, error) {
 			Kid string `json:"kid"`
 			N   string `json:"n"`
 			E   string `json:"e"`
+			Crv string `json:"crv"`
+			X   string `json:"x"`
+			Y   string `json:"y"`
 		} `json:"keys"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&doc); err != nil {
 		return nil, err
 	}
-	keys := map[string]*rsa.PublicKey{}
+	keys := map[string]crypto.PublicKey{}
 	for _, k := range doc.Keys {
-		if k.Kty != "RSA" || k.Kid == "" {
+		if k.Kid == "" {
 			continue
 		}
-		nb, err1 := b64(k.N)
-		eb, err2 := b64(k.E)
-		if err1 != nil || err2 != nil || len(eb) == 0 || len(eb) > 4 {
-			continue
+		switch {
+		case v.alg == "RS256" && k.Kty == "RSA":
+			nb, err1 := b64(k.N)
+			eb, err2 := b64(k.E)
+			if err1 != nil || err2 != nil || len(eb) == 0 || len(eb) > 4 {
+				continue
+			}
+			e := 0
+			for _, c := range eb {
+				e = e<<8 | int(c)
+			}
+			keys[k.Kid] = &rsa.PublicKey{N: new(big.Int).SetBytes(nb), E: e}
+		case v.alg == "ES256" && k.Kty == "EC" && k.Crv == "P-256":
+			xb, err1 := b64(k.X)
+			yb, err2 := b64(k.Y)
+			if err1 != nil || err2 != nil || len(xb) != 32 || len(yb) != 32 {
+				continue
+			}
+			pub := &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(xb), Y: new(big.Int).SetBytes(yb)}
+			if _, err := pub.ECDH(); err != nil {
+				continue
+			}
+			keys[k.Kid] = pub
 		}
-		e := 0
-		for _, c := range eb {
-			e = e<<8 | int(c)
-		}
-		keys[k.Kid] = &rsa.PublicKey{N: new(big.Int).SetBytes(nb), E: e}
 	}
 	if len(keys) == 0 {
-		return nil, errors.New("nenhuma chave RSA")
+		return nil, errors.New("nenhuma chave compatível")
 	}
 	return keys, nil
 }
