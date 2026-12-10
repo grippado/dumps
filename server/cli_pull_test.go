@@ -42,7 +42,7 @@ func newPullLab(t *testing.T) *pullLab {
 	}
 	fake := filepath.Join(base, "chrome")
 	os.WriteFile(fake, []byte("#!/bin/sh\nexit 0\n"), 0o755)
-	l.env = []string{"HOME=" + l.home, "PATH=" + os.Getenv("PATH"), "DUMPS_CONFIG=" + filepath.Join(base, "none"), "DUMPS_CHROME=" + fake, "DUMPS_MACHINE=lab"}
+	l.env = []string{"HOME=" + l.home, "PATH=" + os.Getenv("PATH"), "DUMPS_CONFIG=" + filepath.Join(base, "none"), "DUMPS_CHROME=" + fake, "DUMPS_MACHINE=lab", "DUMPS_SERVICE=none"}
 	for _, root := range []string{l.remote, l.local} {
 		os.MkdirAll(filepath.Join(root, "bin"), 0o755)
 		l.installDumpsd(root)
@@ -332,7 +332,12 @@ func TestCLIPull(t *testing.T) {
 		old, _ := os.ReadFile(bin)
 		os.WriteFile(bin, []byte(stub), 0o755)
 		defer os.WriteFile(bin, old, 0o755)
-		out, code := l.run("pull", "ccc", "--from", "remote", "--to", "local")
+		out, code := l.run("pull", "ccc", "--from", "remote", "--dry", "--to", "local")
+		if code != 0 {
+			t.Fatalf("--dry saiu %d:\n%s", code, out)
+		}
+		expect(t, out, "aviso: o dumpsd local não tem 'unprepare'", "nada foi gravado")
+		out, code = l.run("pull", "ccc", "--from", "remote", "--to", "local")
 		if code != 4 {
 			t.Fatalf("saiu %d:\n%s", code, out)
 		}
@@ -404,7 +409,7 @@ func TestCLIPullPartialFailureAndHostileRemote(t *testing.T) {
 		bin := filepath.Join(l.home, "fakebin")
 		os.MkdirAll(bin, 0o755)
 		os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\necho \"$*\" >>\""+filepath.Join(bin, "ssh.log")+"\"\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) shift 2;; -*) shift;; *) break;; esac; done\nshift\nexec bash -c \"$1\"\n"), 0o755)
-		os.WriteFile(filepath.Join(bin, "rsync"), []byte("#!/bin/sh\nargs=\"\"\nwhile [ $# -gt 2 ]; do case \"$1\" in -e) shift 2;; *) args=\"$args $1\"; shift;; esac; done\nsrc=\"$1\"; dst=\"$2\"\ncase \"$src\" in *q2*) exit 255;; esac\nexec "+realRsync+" $args \"${src#*:}\" \"$dst\"\n"), 0o755)
+		os.WriteFile(filepath.Join(bin, "rsync"), []byte("#!/bin/sh\nargs=\"\"\nwhile [ $# -gt 2 ]; do case \"$1\" in -e) shift 2;; *) args=\"$args $1\"; shift;; esac; done\nsrc=\"$1\"; dst=\"$2\"\ncase \"$src\" in */dumps/q2/*) exit 255;; esac\nexec "+realRsync+" $args \"${src#*:}\" \"$dst\"\n"), 0o755)
 		l.mustRun("dest", "add", "viassh", "--url", "http://127.0.0.1:18703", "--host", "fakehost", "--root", l.remote)
 		env := l.env
 		l.env = append(append([]string{}, env...), "PATH="+bin+":"+os.Getenv("PATH"))
@@ -422,11 +427,34 @@ func TestCLIPullPartialFailureAndHostileRemote(t *testing.T) {
 		l.dropRemote("q2")
 	})
 
+	t.Run("falha ao ler a lista de manifests: conexão sai 3, falha remota sai 4", func(t *testing.T) {
+		bin := filepath.Join(l.home, "listbin")
+		os.MkdirAll(bin, 0o755)
+		mode := filepath.Join(bin, "mode")
+		os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) shift 2;; -*) shift;; *) break;; esac; done\nshift\ncase \"$1\" in *'dumps-meta/*.json'*) m=$(cat \""+mode+"\" 2>/dev/null); [ \"$m\" = down ] && exit 255; [ \"$m\" = fail ] && exit 1;; esac\nexec bash -c \"$1\"\n"), 0o755)
+		l.mustRun("dest", "add", "listfail", "--url", "http://127.0.0.1:18705", "--host", "fakehost", "--root", l.remote)
+		env := l.env
+		l.env = append(append([]string{}, env...), "PATH="+bin+":"+os.Getenv("PATH"))
+		defer func() { l.env = env }()
+		for _, tc := range []struct {
+			mode, want string
+			code       int
+		}{{"down", "conexão com o servidor caiu", 3}, {"fail", "falha ao ler os manifests", 4}} {
+			os.WriteFile(mode, []byte(tc.mode), 0o644)
+			out, code := l.run("pull", "--all", "--from", "listfail", "--to", "local")
+			if code != tc.code {
+				t.Fatalf("%s: saiu %d, queria %d:\n%s", tc.mode, code, tc.code, out)
+			}
+			expect(t, out, tc.want)
+		}
+	})
+
 	t.Run("manifest com url fora do formato ou que não bate com o HTML falha só aquele id", func(t *testing.T) {
+		pwned := filepath.Join(l.home, "pwned-by-manifest")
 		for _, id := range []string{"u1", "u2", "u3"} {
 			l.publishRemote(id, page(id))
 		}
-		l.editManifest(l.remote, "u1", func(m map[string]any) { m["url"] = "http://127.0.0.1:18701/u1/'; touch pwned" })
+		l.editManifest(l.remote, "u1", func(m map[string]any) { m["url"] = "http://127.0.0.1:18701/u1/'; touch " + pwned })
 		l.editManifest(l.remote, "u2", func(m map[string]any) { m["url"] = "http://127.0.0.1:18799/u2/" })
 		out, code := l.run("pull", "--all", "--from", "remote", "--to", "local")
 		if code != 4 {
@@ -439,10 +467,22 @@ func TestCLIPullPartialFailureAndHostileRemote(t *testing.T) {
 		if l.hasDump(l.local, "u1") || l.hasDump(l.local, "u2") || !l.hasDump(l.local, "u3") {
 			t.Fatal("estado local inesperado")
 		}
-		if _, err := os.Stat(filepath.Join(l.home, "pwned")); err == nil {
+		if _, err := os.Stat(pwned); err == nil {
 			t.Fatal("a url do manifest executou comando")
 		}
 		l.dropRemote("u1", "u2")
+	})
+
+	t.Run("dump que cita as strings da barra no conteúdo é trazido", func(t *testing.T) {
+		body := `<html><head><title>Cita</title></head><body><p>veja /_/dumps-bar.js</p><script>var a = '<dumps-bar></dumps-bar><dumps-footer></dumps-footer>';</script><!-- <dumps-bar dump-title="x"></dumps-bar> --></body></html>`
+		l.publishRemote("k1", body)
+		out := l.mustRun("pull", "k1", "--from", "remote", "--to", "local")
+		expect(t, out, "trazido: k1")
+		got := l.page(l.local, "k1")
+		expect(t, got, "veja /_/dumps-bar.js", "var a = '<dumps-bar></dumps-bar><dumps-footer></dumps-footer>';", `<!-- <dumps-bar dump-title="x"></dumps-bar> -->`)
+		if strings.Contains(got, "18701") {
+			t.Fatalf("o HTML trouxe a identidade do remoto:\n%s", got)
+		}
 	})
 
 	t.Run("og:url do autor não deixa lixo do remoto", func(t *testing.T) {
@@ -518,6 +558,37 @@ func TestCLIPullPartialFailureAndHostileRemote(t *testing.T) {
 		}
 		expect(t, out, "todo manifest precisa ser um objeto")
 		os.Remove(filepath.Join(l.remote, "dumps-meta", "num.json"))
+	})
+
+	t.Run("id com quebra de linha no remoto não derruba o lote do --all", func(t *testing.T) {
+		os.WriteFile(filepath.Join(l.remote, "dumps-meta", "nl.json"), []byte("{\"id\":\"abc\\n\",\"title\":\"x\"}"), 0o644)
+		l.publishRemote("nl1", page("nl1"))
+		out, code := l.run("pull", "--all", "--from", "remote", "--to", "local")
+		os.Remove(filepath.Join(l.remote, "dumps-meta", "nl.json"))
+		if code != 0 {
+			t.Fatalf("saiu %d:\n%s", code, out)
+		}
+		expect(t, out, "aviso: id inválido no remoto, ignorado", "trazido: nl1")
+		if l.hasDump(l.local, "abc") {
+			t.Fatal("criou abc")
+		}
+	})
+
+	t.Run("force: o título do remoto vence sobre título travado no local", func(t *testing.T) {
+		l.publishRemote("f1", page("f1"))
+		l.mustRun("pull", "f1", "--from", "remote", "--to", "local")
+		l.mustRun("edit", "f1", "--title", "Título travado no local", "--to", "local")
+		if l.manifest(l.local, "f1")["title_locked"] != true {
+			t.Fatal("fixture: o título local deveria estar travado")
+		}
+		l.mustRun("publish", l.source("f1b.html", page("f1")), "--id", "f1", "--to", "local")
+		if l.manifest(l.local, "f1")["title"] != "Título travado no local" {
+			t.Fatalf("fixture: o título local deveria ter ficado travado: %v", l.manifest(l.local, "f1")["title"])
+		}
+		l.mustRun("pull", "f1", "--from", "remote", "--force", "--to", "local")
+		if got := l.manifest(l.local, "f1")["title"]; got != "Tf1" {
+			t.Fatalf("o título do remoto não venceu: %v", got)
+		}
 	})
 
 	t.Run("mesma raiz local com outra URL é a mesma instância", func(t *testing.T) {
