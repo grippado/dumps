@@ -23,6 +23,9 @@ func newPullLab(t *testing.T) *pullLab {
 	t.Helper()
 	for _, tool := range []string{"rsync", "jq", "python3"} {
 		if _, err := exec.LookPath(tool); err != nil {
+			if os.Getenv("CI") == "true" {
+				t.Fatalf("sem %s no PATH do CI", tool)
+			}
 			t.Skipf("sem %s", tool)
 		}
 	}
@@ -138,6 +141,7 @@ func TestCLIPull(t *testing.T) {
 	l.mustRun("publish", alfa, "--id", "bbb", "--title", "Beta travado", "--hidden", "--source", "agent", "--to", "remote")
 	l.source("site/index.html", "<html><body><img src=\"assets/x.txt\"><p>site</p></body></html>")
 	l.source("site/assets/x.txt", "asset")
+	os.Chmod(filepath.Join(l.home, "src", "site", "assets", "x.txt"), 0o600)
 	l.mustRun("publish", filepath.Join(l.home, "src", "site"), "--id", "ccc", "--no-footer", "--to", "remote")
 
 	if l.hasDump(l.local, "aaa") {
@@ -150,7 +154,7 @@ func TestCLIPull(t *testing.T) {
 
 	t.Run("dry lista e não grava", func(t *testing.T) {
 		out := l.mustRun("pull", "--all", "--from", "remote", "--dry", "--to", "local")
-		expect(t, out, "aaa", "bbb", "ccc", "arquivado", "Beta travado", "nada foi gravado")
+		expect(t, out, "destino local: "+l.local+" "+l.localURL, "aaa", "bbb", "ccc", "arquivado", "Beta travado", "nada foi gravado")
 		if l.hasDump(l.local, "aaa") || l.hasDump(l.local, "bbb") {
 			t.Fatal("--dry gravou no local")
 		}
@@ -224,6 +228,14 @@ func TestCLIPull(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Join(l.local, "dumps", "ccc", "assets", "x.txt")); err != nil || string(got) != "asset" {
 			t.Fatalf("asset de pasta não veio: %v %q", err, got)
 		}
+		for path, want := range map[string]os.FileMode{
+			filepath.Join(l.local, "dumps", "ccc", "assets", "x.txt"): 0o644,
+			filepath.Join(l.local, "dumps", "ccc", "assets"):          0o755,
+		} {
+			if st, err := os.Stat(path); err != nil || st.Mode().Perm() != want {
+				t.Fatalf("%s: modo %v, queria %v (%v)", path, st.Mode().Perm(), want, err)
+			}
+		}
 		if strings.Contains(l.page(l.local, "ccc"), "<dumps-footer") {
 			t.Fatal("ccc não tinha rodapé e ganhou um")
 		}
@@ -272,6 +284,8 @@ func TestCLIPull(t *testing.T) {
 			{"destino desconhecido", []string{"pull", "aaa", "--from", "nao-existe", "--to", "local"}},
 			{"opção desconhecida", []string{"pull", "aaa", "--x", "--from", "remote", "--to", "local"}},
 			{"mesma instância", []string{"pull", "aaa", "--from", "local", "--to", "local"}},
+			{"--force não vale com --all", []string{"pull", "--all", "--force", "--from", "remote", "--to", "local"}},
+			{"id inválido", []string{"pull", "../x", "--from", "remote", "--to", "local"}},
 		} {
 			out, code := l.run(tc.args...)
 			if code != 1 || !strings.Contains(out, tc.want) {
@@ -326,5 +340,192 @@ func TestCLIPull(t *testing.T) {
 		if l.hasDump(l.local, "ccc") {
 			t.Fatal("gravou apesar do erro")
 		}
+	})
+}
+
+func (l *pullLab) editManifest(root, id string, edit func(m map[string]any)) {
+	l.t.Helper()
+	m := l.manifest(root, id)
+	edit(m)
+	b, err := json.Marshal(m)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "dumps-meta", id+".json"), b, 0o644); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func (l *pullLab) dropRemote(ids ...string) {
+	l.t.Helper()
+	for _, id := range ids {
+		os.Remove(filepath.Join(l.remote, "dumps-meta", id+".json"))
+		os.RemoveAll(filepath.Join(l.remote, "dumps", id))
+	}
+}
+
+func (l *pullLab) publishRemote(id, body string) {
+	l.t.Helper()
+	l.mustRun("publish", l.source(id+".html", body), "--id", id, "--to", "remote")
+}
+
+func TestCLIPullPartialFailureAndHostileRemote(t *testing.T) {
+	l := newPullLab(t)
+	page := func(n string) string {
+		return "<html><head><title>T" + n + "</title></head><body><p>corpo " + n + "</p></body></html>"
+	}
+
+	t.Run("falha de leitura de um id não derruba o lote (saída 4)", func(t *testing.T) {
+		for _, id := range []string{"p1", "p2", "p3"} {
+			l.publishRemote(id, page(id))
+		}
+		if err := os.RemoveAll(filepath.Join(l.remote, "dumps", "p2")); err != nil {
+			t.Fatal(err)
+		}
+		out, code := l.run("pull", "--all", "--from", "remote", "--to", "local")
+		if code != 4 {
+			t.Fatalf("saiu %d:\n%s", code, out)
+		}
+		expect(t, out, "falhou: p2", "2 trazido(s)", "1 falha(s)")
+		if !l.hasDump(l.local, "p1") || !l.hasDump(l.local, "p3") || l.hasDump(l.local, "p2") {
+			t.Fatalf("estado local inesperado:\n%s", out)
+		}
+		l.dropRemote("p2")
+	})
+
+	t.Run("falha de conexão de um id sai 3 e os outros ficam", func(t *testing.T) {
+		for _, id := range []string{"q1", "q2", "q3"} {
+			l.publishRemote(id, page(id))
+		}
+		realRsync, err := exec.LookPath("rsync")
+		if err != nil {
+			t.Fatal(err)
+		}
+		bin := filepath.Join(l.home, "fakebin")
+		os.MkdirAll(bin, 0o755)
+		os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\necho \"$*\" >>\""+filepath.Join(bin, "ssh.log")+"\"\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) shift 2;; -*) shift;; *) break;; esac; done\nshift\nexec bash -c \"$1\"\n"), 0o755)
+		os.WriteFile(filepath.Join(bin, "rsync"), []byte("#!/bin/sh\nargs=\"\"\nwhile [ $# -gt 2 ]; do case \"$1\" in -e) shift 2;; *) args=\"$args $1\"; shift;; esac; done\nsrc=\"$1\"; dst=\"$2\"\ncase \"$src\" in *q2*) exit 255;; esac\nexec "+realRsync+" $args \"${src#*:}\" \"$dst\"\n"), 0o755)
+		l.mustRun("dest", "add", "viassh", "--url", "http://127.0.0.1:18703", "--host", "fakehost", "--root", l.remote)
+		env := l.env
+		l.env = append(append([]string{}, env...), "PATH="+bin+":"+os.Getenv("PATH"))
+		out, code := l.run("pull", "--all", "--from", "viassh", "--to", "local")
+		l.env = env
+		if code != 3 {
+			t.Fatalf("saiu %d:\n%s", code, out)
+		}
+		logged, _ := os.ReadFile(filepath.Join(bin, "ssh.log"))
+		expect(t, string(logged), "ServerAliveInterval=15", "ServerAliveCountMax=4", "BatchMode=yes")
+		expect(t, out, "conexão com o servidor caiu", "falhou: q2", "2 trazido(s)", "1 falha(s)")
+		if !l.hasDump(l.local, "q1") || !l.hasDump(l.local, "q3") || l.hasDump(l.local, "q2") {
+			t.Fatalf("estado local inesperado:\n%s", out)
+		}
+		l.dropRemote("q2")
+	})
+
+	t.Run("manifest com url fora do formato ou que não bate com o HTML falha só aquele id", func(t *testing.T) {
+		for _, id := range []string{"u1", "u2", "u3"} {
+			l.publishRemote(id, page(id))
+		}
+		l.editManifest(l.remote, "u1", func(m map[string]any) { m["url"] = "http://127.0.0.1:18701/u1/'; touch pwned" })
+		l.editManifest(l.remote, "u2", func(m map[string]any) { m["url"] = "http://127.0.0.1:18799/u2/" })
+		out, code := l.run("pull", "--all", "--from", "remote", "--to", "local")
+		if code != 4 {
+			t.Fatalf("saiu %d:\n%s", code, out)
+		}
+		expect(t, out, "falhou: u1 (url do manifest fora do formato esperado)", "falhou: u2 (restou barra", "1 trazido(s)", "2 falha(s)")
+		if strings.Contains(out, "trazido: u1") || strings.Contains(out, "trazido: u2") {
+			t.Fatalf("anunciou um id que falhou:\n%s", out)
+		}
+		if l.hasDump(l.local, "u1") || l.hasDump(l.local, "u2") || !l.hasDump(l.local, "u3") {
+			t.Fatal("estado local inesperado")
+		}
+		if _, err := os.Stat(filepath.Join(l.home, "pwned")); err == nil {
+			t.Fatal("a url do manifest executou comando")
+		}
+		l.dropRemote("u1", "u2")
+	})
+
+	t.Run("og:url do autor não deixa lixo do remoto", func(t *testing.T) {
+		l.publishRemote("o1", `<html><head><meta property="og:url" content="https://autor.example/canonico"><title>O1</title></head><body>o1</body></html>`)
+		l.mustRun("pull", "o1", "--from", "remote", "--to", "local")
+		got := l.page(l.local, "o1")
+		if strings.Contains(got, "18701") || strings.Count(got, `og:url"`) != 1 || !strings.Contains(got, "https://autor.example/canonico") {
+			t.Fatalf("HTML local:\n%s", got)
+		}
+	})
+
+	t.Run("título e autor que parecem a flag --to, e controles de terminal", func(t *testing.T) {
+		l.publishRemote("h1", page("h1"))
+		l.publishRemote("h2", page("h2"))
+		l.editManifest(l.remote, "h1", func(m map[string]any) {
+			m["title"] = "--to"
+			m["title_locked"] = true
+			m["authors"] = []any{map[string]any{"name": "--to"}, map[string]any{"name": "-to"}, map[string]any{"name": "--to=x"}}
+		})
+		l.editManifest(l.remote, "h2", func(m map[string]any) {
+			m["title"] = "\x1b[31mvermelho\x1b[0m\x07"
+			m["title_locked"] = true
+		})
+		out := l.mustRun("pull", "h1", "h2", "--from", "remote", "--dry", "--to", "local")
+		if strings.ContainsAny(out, "\x1b\x07") {
+			t.Fatalf("a saída leva controle de terminal: %q", out)
+		}
+		expect(t, out, "[31mvermelho[0m")
+		out = l.mustRun("pull", "h1", "h2", "--from", "remote", "--to", "local")
+		if strings.ContainsAny(out, "\x1b\x07") {
+			t.Fatalf("a saída leva controle de terminal: %q", out)
+		}
+		h1 := l.manifest(l.local, "h1")
+		if !strings.Contains(h1["title"].(string), "--to") {
+			t.Fatalf("título perdido: %v", h1["title"])
+		}
+		authors, _ := json.Marshal(h1["authors"])
+		expect(t, string(authors), "--to", "-to", "--to=x")
+		if strings.ContainsAny(l.manifest(l.local, "h2")["title"].(string), "\x1b\x07") {
+			t.Fatal("o título local guardou controle de terminal")
+		}
+	})
+
+	t.Run("symlink no conteúdo da origem não é copiado", func(t *testing.T) {
+		l.publishRemote("s1", page("s1"))
+		if err := os.Symlink("/etc/hosts", filepath.Join(l.remote, "dumps", "s1", "link")); err != nil {
+			t.Fatal(err)
+		}
+		l.mustRun("pull", "s1", "--from", "remote", "--to", "local")
+		if _, err := os.Lstat(filepath.Join(l.local, "dumps", "s1", "link")); err == nil {
+			t.Fatal("o symlink da origem chegou ao local")
+		}
+	})
+
+	t.Run("id inválido no remoto é avisado e pulado, e manifest que não é objeto falha limpo", func(t *testing.T) {
+		os.WriteFile(filepath.Join(l.remote, "dumps-meta", "evil.json"), []byte(`{"id":"../x","title":"x"}`), 0o644)
+		os.WriteFile(filepath.Join(l.remote, "dumps-meta", "esc.json"), []byte("{\"id\":\"bad\\u001b[2Jid\",\"title\":\"x\"}"), 0o644)
+		l.publishRemote("w1", page("w1"))
+		out, code := l.run("pull", "--all", "--from", "remote", "--to", "local")
+		if code != 0 {
+			t.Fatalf("saiu %d:\n%s", code, out)
+		}
+		expect(t, out, "aviso: id inválido no remoto, ignorado", "trazido: w1")
+		if strings.ContainsAny(out, "\x1b") {
+			t.Fatalf("o aviso leva controle de terminal: %q", out)
+		}
+		os.Remove(filepath.Join(l.remote, "dumps-meta", "evil.json"))
+		os.Remove(filepath.Join(l.remote, "dumps-meta", "esc.json"))
+		os.WriteFile(filepath.Join(l.remote, "dumps-meta", "num.json"), []byte("1"), 0o644)
+		out, code = l.run("pull", "--all", "--from", "remote", "--dry", "--to", "local")
+		if code != 4 {
+			t.Fatalf("saiu %d:\n%s", code, out)
+		}
+		expect(t, out, "todo manifest precisa ser um objeto")
+		os.Remove(filepath.Join(l.remote, "dumps-meta", "num.json"))
+	})
+
+	t.Run("mesma raiz local com outra URL é a mesma instância", func(t *testing.T) {
+		l.mustRun("dest", "add", "twin", "--url", "http://127.0.0.1:18704", "--host", "local", "--root", l.local)
+		out, code := l.run("pull", "p1", "--from", "twin", "--to", "local")
+		if code != 1 {
+			t.Fatalf("saiu %d:\n%s", code, out)
+		}
+		expect(t, out, "mesma raiz local")
 	})
 }

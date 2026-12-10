@@ -1263,8 +1263,24 @@ pull_source() {
   bash "$SELF" --to "$PULL_FROM" "$@"
 }
 
+pull_text() {
+  printf '%s' "$1" | LC_ALL=C tr -d '[:cntrl:]'
+}
+
+pull_flag_value() {
+  case "$1" in
+    --to|--to=*|-to) printf ' %s' "$1" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+pull_manifests_ok() {
+  jq -e 'type == "array" and all(.[]; type == "object" and (.id | type == "string"))' >/dev/null 2>&1
+}
+
 pull_source_guard() {
   [[ "$TRANSPORT" != https ]] || die 1 "o destino ${DEST:-de origem} usa DUMPS_TRANSPORT=https; esse transporte só publica e não lê conteúdo nem manifests do servidor, então o pull não consegue ler dele. Use um destino ssh"
+  SSH_OPTS+=(-o ServerAliveInterval=15 -o ServerAliveCountMax=4)
   preflight_ssh
 }
 
@@ -1288,12 +1304,14 @@ pull_get_source() {
     mkdir -p "$out/$id/content"
     rc=0
     if [[ "$HOST" == "local" ]]; then
-      rsync -rp "$ROOT/dumps/$id/" "$out/$id/content/" || rc=$?
+      rsync -r "$ROOT/dumps/$id/" "$out/$id/content/" || rc=$?
     else
-      rsync -rpz -e "ssh ${SSH_OPTS[*]}" "$HOST:$ROOT/dumps/$id/" "$out/$id/content/" || rc=$?
+      rsync -rz -e "ssh ${SSH_OPTS[*]}" "$HOST:$ROOT/dumps/$id/" "$out/$id/content/" || rc=$?
     fi
     [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
     [[ $rc -eq 0 ]] || die 4 "falha ao copiar o conteúdo de $id"
+    find "$out/$id/content" -type d -exec chmod 755 {} + || die 4 "falha ao normalizar as permissões de $id"
+    find "$out/$id/content" -type f -exec chmod 644 {} + || die 4 "falha ao normalizar as permissões de $id"
     rc=0
     remote "cat 'dumps-meta/$id.json'" >"$out/$id/manifest.json" || rc=$?
     [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
@@ -1306,7 +1324,7 @@ pull_cleanup() {
 }
 
 pull_one() {
-  local id="$1" work="$2" dir mf url entry kind title locked auto archived_local
+  local id="$1" work="$2" dir mf url entry kind title locked auto archived_local base_url
   local -a args=() base=(bash "$SELF")
   [[ -z "$DEST" ]] || base+=(--to "$DEST")
   dir="$work/$id/content"
@@ -1317,25 +1335,32 @@ pull_one() {
     echo "falhou: $id (url do manifest fora do formato esperado)" >&2
     return 1
   fi
+  base_url="${url%/"$id"/}"
   "$ROOT/bin/dumpsd" unprepare --dir "$dir" --url "$url" || { echo "falhou: $id (não consegui desfazer a barra)" >&2; return 1; }
+  if grep -rqiE --include='*.html' --include='*.htm' '<dumps-(bar|footer)[ >]|/_/dumps-bar\.js' "$dir" 2>/dev/null ||
+    grep -rqiF --include='*.html' --include='*.htm' -e "og:url\" content=\"$url" -e "$base_url/_/thumbs/$id.jpg" "$dir" 2>/dev/null; then
+    echo "falhou: $id (restou barra, rodapé ou Open Graph do remoto depois do unprepare; a url do manifest não bate com o HTML)" >&2
+    return 1
+  fi
   kind="$(jq -r '.kind // "dir"' "$mf")"
   entry="$dir/index.html"
   [[ -f "$entry" ]] || { echo "falhou: $id (sem index.html)" >&2; return 1; }
-  title="$(jq -r '.title // empty' "$mf")"
+  title="$(jq -r '(.title // "") | if type == "string" then gsub("[[:cntrl:]]"; "") else "" end' "$mf")"
   locked="$(jq -r '.title_locked // false' "$mf")"
   auto="$(html_title "$entry")"
   if [[ -n "$title" && ( "$locked" == true || "$title" != "$auto" ) ]]; then
-    args+=(--title "$title")
+    args+=(--title "$(pull_flag_value "$title")")
   fi
   [[ "$(jq -r 'if .bar == false then "false" else "true" end' "$mf")" == true ]] || args+=(--no-bar)
   [[ "$(jq -r 'if .footer == false then "false" else "true" end' "$mf")" == true ]] || args+=(--no-footer)
   [[ "$(jq -r '.archived // false' "$mf")" != true ]] || args+=(--hidden)
-  local src_kind line
+  local src_kind line authors_list
   src_kind="$(jq -r '.source // empty' "$mf")"
   [[ "$src_kind" != cli && "$src_kind" != agent ]] || args+=(--source "$src_kind")
+  authors_list="$(jq -r '(.authors // [])[] | select(type == "object" and (.name | type == "string")) | (.name + (if ((.url // "") | type == "string") and (.url // "") != "" then "|" + .url else "" end)) | gsub("[[:cntrl:]]"; "")' "$mf")" || { echo "falhou: $id (autores ilegíveis no manifest)" >&2; return 1; }
   while IFS= read -r line; do
-    [[ -z "$line" ]] || args+=(--author "$line")
-  done < <(jq -r '(.authors // [])[] | select(.name != null) | .name + (if (.url // "") != "" then "|" + .url else "" end)' "$mf")
+    [[ -z "$line" ]] || args+=(--author "$(pull_flag_value "$line")")
+  done <<<"$authors_list"
   local pub="$dir"
   [[ "$kind" != file ]] || pub="$entry"
   local out rc=0
@@ -1368,27 +1393,38 @@ pull_dumps() {
   [[ -f "$DEST_DIR/$from.conf" ]] || die 1 "destino desconhecido: $from (veja: dumps dest list)"
   if [[ "$all" == true ]]; then
     [[ ${#ids[@]} -eq 0 ]] || die 1 "use --all ou ids, não os dois"
+    [[ "$force" == false ]] || die 1 "--force não vale com --all: o --all só traz o que falta no local; para sobrescrever, liste os ids"
   else
     [[ ${#ids[@]} -gt 0 ]] || die 1 "uso: dumps pull <id>... --from <destino> [--dry] [--force]  (ou --all no lugar dos ids)"
   fi
   [[ "$HOST" == local ]] || die 1 "o pull grava no dumps local, mas o destino em uso tem DUMPS_HOST=$HOST; use --to <destino local> ou rode sem --to com o ambiente local"
   PULL_FROM="$from"
-  same_origin_urls "$BASE_URL" "$(config_value "$DEST_DIR/$from.conf" DUMPS_URL)" && die 1 "origem e destino são a mesma instância ($BASE_URL)"
+  local from_conf="$DEST_DIR/$from.conf" from_host from_root
+  from_host="$(config_value "$from_conf" DUMPS_HOST)"
+  from_root="$(config_value "$from_conf" DUMPS_ROOT)"
+  [[ -n "$from_root" || "$from_host" != local ]] || from_root="${XDG_DATA_HOME:-$HOME/.local/share}/dumps"
+  same_origin_urls "$BASE_URL" "$(config_value "$from_conf" DUMPS_URL)" && die 1 "origem e destino são a mesma instância ($BASE_URL)"
+  [[ "$from_host" != local || "${from_root%/}" != "${ROOT%/}" ]] || die 1 "origem e destino usam a mesma raiz local ($ROOT)"
 
   local src_json local_json rc=0
   src_json="$(pull_source _pull-list)" || exit $?
-  jq -e 'type == "array"' <<<"$src_json" >/dev/null 2>&1 || die 4 "resposta inesperada de $from ao listar os dumps"
+  pull_manifests_ok <<<"$src_json" || die 4 "resposta inesperada de $from ao listar os dumps (todo manifest precisa ser um objeto com id em texto)"
   require_url
   local_json="$(fetch_manifests)" || rc=$?
   [[ $rc -eq 0 ]] || die 4 "falha ao ler os manifests locais"
+  pull_manifests_ok <<<"$local_json" || die 4 "manifest local ilegível (todo manifest precisa ser um objeto com id em texto)"
 
   local -a todo=() missing=()
-  local row action state title
+  local row action state title list
   if [[ "$all" == true ]]; then
+    list="$(jq -r '.[] | select(.id | test("^[a-z0-9][a-z0-9-]{0,62}$") | not) | .id' <<<"$src_json")" || die 4 "falha ao ler os ids de $from"
     while IFS= read -r id; do
-      valid_id "$id" || { echo "aviso: id inválido no remoto, ignorado: $id" >&2; continue; }
-      ids+=("$id")
-    done < <(jq -r --argjson loc "$local_json" '($loc | map(.id)) as $l | .[] | select(.id as $i | ($l | index($i)) == null) | .id' <<<"$src_json")
+      [[ -z "$id" ]] || echo "aviso: id inválido no remoto, ignorado: $(pull_text "$id" | cut -c1-70)" >&2
+    done <<<"$list"
+    list="$(jq -r --slurpfile loc <(printf '%s' "$local_json") '($loc[0] | map(.id)) as $l | .[] | select(.id | test("^[a-z0-9][a-z0-9-]{0,62}$")) | select(.id as $i | ($l | index($i)) == null) | .id' <<<"$src_json")" || die 4 "falha ao comparar os dumps de $from com o local"
+    while IFS= read -r id; do
+      [[ -z "$id" ]] || ids+=("$id")
+    done <<<"$list"
   fi
   local seen=" "
   local -a plan=()
@@ -1410,13 +1446,14 @@ pull_dumps() {
   fi
   [[ ${#missing[@]} -eq 0 ]] || die 1 "não existe em $from: ${missing[*]}"
 
-  local n_pull=0 n_skip=0 n_fail=0
+  echo "destino local: $ROOT $BASE_URL"
+  local n_pull=0 n_skip=0 n_fail=0 fail_code=0
   if [[ ${#plan[@]} -gt 0 ]]; then
     for row in "${plan[@]}"; do
       action="${row%%:*}"
       id="${row#*:}"
       state="$(jq -r --arg id "$id" '.[] | select(.id == $id) | if .archived then "arquivado" else "ativo" end' <<<"$src_json")"
-      title="$(jq -r --arg id "$id" '.[] | select(.id == $id) | .title // ""' <<<"$src_json")"
+      title="$(jq -r --arg id "$id" '.[] | select(.id == $id) | (.title // "") | if type == "string" then gsub("[[:cntrl:]]"; "") else "" end' <<<"$src_json")"
       if [[ "$action" == pular ]]; then
         printf '%-13s %-12s %-9s %s\n' "pular" "$id" "$state" "já existe no local; use --force para sobrescrever"
         n_skip=$((n_skip + 1))
@@ -1442,12 +1479,22 @@ pull_dumps() {
   require_dumpsd_capability unprepare
   PULL_WORK="$(mktemp -d)"
   trap pull_cleanup EXIT
-  pull_source _pull-get "$PULL_WORK" "${todo[@]}" || exit $?
   for id in "${todo[@]}"; do
-    pull_one "$id" "$PULL_WORK" || n_fail=$((n_fail + 1))
+    rc=0
+    pull_source _pull-get "$PULL_WORK" "$id" || rc=$?
+    if [[ $rc -ne 0 ]]; then
+      echo "falhou: $id (leitura na origem saiu $rc)" >&2
+      n_fail=$((n_fail + 1))
+      if [[ $rc -eq 3 && ( $fail_code -eq 0 || $fail_code -eq 3 ) ]]; then fail_code=3; else fail_code=4; fi
+      continue
+    fi
+    if ! pull_one "$id" "$PULL_WORK"; then
+      n_fail=$((n_fail + 1))
+      fail_code=4
+    fi
   done
   echo "pull: $((n_pull - n_fail)) trazido(s), $n_skip pulado(s), $n_fail falha(s)"
-  [[ $n_fail -eq 0 ]] || exit 4
+  [[ $n_fail -eq 0 ]] || exit "$fail_code"
 }
 
 remove_dump() {

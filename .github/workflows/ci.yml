@@ -17,6 +17,10 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache: false
+      - name: tools the CLI tests need
+        run: |
+          for t in rsync jq python3; do command -v "$t" || { echo "missing $t"; exit 1; }; done
+          bash --version | head -1
       - name: lint
         run: make lint
       - name: validate public style packs
