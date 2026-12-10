@@ -102,7 +102,7 @@ spec:
       storage: 10Gi
 ```
 
-In this form `dumpsd` keeps the default `--listen 127.0.0.1:8090`, the liveness probe targets the `http` port through the pod IP and therefore need the proxy to forward `/healthz`, and the proxy container is whatever your platform uses to terminate login (its configuration is not part of this repository). To drop the sidecar, add `--listen=0.0.0.0:8090` and `--listen-any` to `args`, keep `--auth=access`, and let a `NetworkPolicy` and the ingress decide who reaches the port: every route except `/healthz` still verifies the Access token, but the port is then reachable by anything that can route to the pod.
+In this form `dumpsd` keeps the default `--listen 127.0.0.1:8090`, the liveness probe targets the `http` port through the pod IP and therefore needs the proxy to forward `/healthz`, and the proxy container is whatever your platform uses to terminate login (its configuration is not part of this repository). To drop the sidecar, add `--listen=0.0.0.0:8090` and `--listen-any` to `args`, keep `--auth=access`, and let a `NetworkPolicy` and the ingress decide who reaches the port: every route except `/healthz` still verifies the Access token, but the port is then reachable by anything that can route to the pod.
 
 Build and run the image by hand:
 
