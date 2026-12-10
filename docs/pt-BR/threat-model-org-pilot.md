@@ -10,7 +10,7 @@ Ela cobre um único formato de implantação: uma organização roda o dumps na 
 |------|-----------|
 | Publicar é ssh e rsync para um host | Um pod não tem ssh. Publicar exige um caminho HTTPS autenticado |
 | O `dumpsd` checa identidade com Cloudflare Access, Tailscale ou, desde a fatia 2, um token OIDC ou IAP assinado (`--auth jwt`, com `hd` e papéis) | A identidade vem do ingress da plataforma e do Google Workspace |
-| `dumpsd serve` recusa qualquer `--listen` fora do loopback | Um ingress e as probes do kubelet não alcançam o loopback do pod |
+| `dumpsd serve` recusa qualquer `--listen` fora do loopback, a menos que `--listen-any` esteja ligada, e a flag só é aceita com um modo de auth que verifica identidade | Um ingress e as probes do kubelet não alcançam o loopback do pod, o que o padrão sidecar ou o `--listen-any` resolve ([container.md](container.md)) |
 | O estado é um diretório com `flock` | Um volume persistente, um único escritor |
 | Leitores são públicos, a menos que exista um portão antes | Toda rota, leitores incluídos, precisa ficar atrás do portão |
 | O proxy serve os arquivos e o `dumpsd serve` responde só `/_dumps/api/*` e `/healthz` | Um pod precisa de um processo que sirva `dumps/` também. O `--static` existe, mas só vale com `--auth none`. A seção 7 propõe que o build enterprise sirva os artefatos por conta própria, o que se afasta de [security.md](security.md) e [architecture.md](architecture.md); essas páginas precisam ser atualizadas quando isso chegar |
@@ -65,7 +65,7 @@ Ela cobre um único formato de implantação: uma organização roda o dumps na 
 |--------|-----------|---------|
 | Duas réplicas, ou um rolling update sobreposto, colocam dois escritores no mesmo volume | Uma réplica, estratégia de atualização `Recreate`, volume `ReadWriteOnce`. O `flock` protege um nó, não um sistema de arquivos de rede compartilhado | Obrigatório |
 | Perda do volume | Snapshots agendados do volume e teste de restauração. Fora de escopo: backend S3 | Obrigatório |
-| O bind só em loopback bloqueia o ingress e as probes | Escolher um: um proxy sidecar no pod que escuta no IP do pod e encaminha ao loopback (todo pedido chega então como loopback, e os modos `none` e `tailscale` aceitariam qualquer coisa que o sidecar encaminhe: só vale com um modo de auth que verifica identidade), ou uma flag explícita de opt-in para bind fora do loopback, válida só com um modo de auth que verifica identidade | Em aberto |
+| O bind só em loopback bloqueia o ingress e as probes | Escolher um: um proxy sidecar no pod que escuta no IP do pod e encaminha ao loopback (todo pedido chega então como loopback, e os modos `none` e `tailscale` aceitariam qualquer coisa que o sidecar encaminhe: só vale com um modo de auth que verifica identidade), ou uma flag explícita de opt-in para bind fora do loopback, válida só com um modo de auth que verifica identidade | Decidido: o sidecar é o padrão recomendado e o `--listen-any` é o opt-in, os dois descritos em [container.md](container.md) |
 | A imagem do contêiner carrega mais que o necessário | Construir de um release com tag, fixar por digest, rodar como não-root com sistema de arquivos raiz somente leitura, gravável só no volume. O `dumpsd` usa só a stdlib e `CGO_ENABLED=0` | Obrigatório |
 
 ### 6. O agente `dump-this`
@@ -92,7 +92,7 @@ Os itens 1 a 6 vêm das superfícies acima e os 7 a 10 das decisões de acesso, 
 
 1. **Publicar por HTTPS.** Um endpoint do `dumpsd` que aceita um bundle e um transporte do CLI que o usa, de ponta a ponta numa instância local, com teto de tamanho, timeout e o publicador gravado no manifest.
 2. **Modo de auth que verifica identidade (feita: `--auth jwt`).** Um modo que verifica um JWT assinado no estilo OIDC ou IAP, incluindo `hd`, com allowlist ou grupo para os papéis. Usado pela API admin e pelo endpoint de publicação.
-3. **Listener pronto para contêiner.** Resolver a questão do loopback (sidecar ou flag de opt-in) e entregar a imagem com probes em `/healthz`.
+3. **Listener pronto para contêiner.** Resolver a questão do loopback (sidecar ou flag de opt-in) e entregar a imagem com probes em `/healthz`. Feito: [container.md](container.md).
 4. **Empacotamento Kubernetes.** Manifests para uma réplica, `Recreate`, volume `ReadWriteOnce`, `NetworkPolicy`, snapshots e os valores que a plataforma pede, com os valores da organização mantidos em privado.
 5. **`verify` atrás de login.** Deixar o `dumps verify` se autenticar, para que as checagens de promoção funcionem numa instância com portão.
 6. **Perfil enterprise do `dump-this`.** Apontar por padrão para o destino interno, com os fallbacks de audiência verificada, entregue como overlay privado.

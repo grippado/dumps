@@ -41,7 +41,7 @@ cli/dumps config
 | `DUMPS_SITE` | vazio | Caminho de um `site.json`, enviado ao servidor no `install-dumpsd` (veja abaixo) |
 | `DUMPS_SERVICE` | `none` | Serviço do admin a instalar: `none`, `termux-runit`, `systemd-user` ou `launchd` |
 | `DUMPS_TARGET` | `linux/arm64` | `GOOS/GOARCH` do servidor remoto para o `install-dumpsd`. Ignorado no modo local (usa a própria máquina) |
-| `DUMPS_LISTEN` | `127.0.0.1:8090` | Endereço do `dumpsd serve`. Precisa ser loopback. No `serve-local` é o listener dos dumps |
+| `DUMPS_LISTEN` | `127.0.0.1:8090` | Endereço do `dumpsd serve`. Precisa ser loopback (o CLI nunca passa `--listen-any`). No `serve-local` é o listener dos dumps |
 | `DUMPS_ADMIN_LISTEN` | `127.0.0.1:8091` | Listener do admin no `dumps serve-local`. Precisa ser loopback e numa porta diferente de `DUMPS_LISTEN`. Não é usado por serviço |
 | `DUMPS_ADMIN_ORIGIN` | vazio | Origem exata da página do admin (por exemplo `https://admin.example.com`). Obrigatória para instalar um serviço, e é a URL e o `Origin` do publish por https. O `serve-local` usa `http://localhost:<porta de DUMPS_ADMIN_LISTEN>` quando está vazia |
 | `DUMPS_AUTH` | `access` | Modo de login do serviço instalado: `access` ou `tailscale`. Veja [auth.md](auth.md). `none` é recusado para serviço, e o `serve-local` sempre usa `none` por conta própria |
@@ -232,7 +232,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` imprime `render serve apply prepare activate publish-https auth-jwt`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e termina com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
+`capabilities` imprime `render serve apply prepare activate publish-https auth-jwt container-listener`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e termina com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
 
 ### render
 
@@ -275,7 +275,7 @@ Executa uma ação do admin pelo shell. `title` lê o novo título do stdin. Al�
 ### serve
 
 ```text
-dumpsd serve --base-url <url> --origin <url> [--listen <addr>] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|jwt|none] [--team <host>] [--aud <tag>] [--allow <login|e-mail|@grupo>]... [--jwt-issuer <url>] [--jwt-audience <aud>] [--jwt-jwks-url <url https>] [--hd <domínio>] [--jwt-header <nome>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <e-mail|@grupo>]... [--role-admin <e-mail|@grupo>]... [--static]
+dumpsd serve --base-url <url> --origin <url> [--listen <addr> [--listen-any]] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|jwt|none] [--team <host>] [--aud <tag>] [--allow <login|e-mail|@grupo>]... [--jwt-issuer <url>] [--jwt-audience <aud>] [--jwt-jwks-url <url https>] [--hd <domínio>] [--jwt-header <nome>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <e-mail|@grupo>]... [--role-admin <e-mail|@grupo>]... [--static]
 ```
 
 Executa a API HTTP do admin.
@@ -284,8 +284,9 @@ Executa a API HTTP do admin.
 |------|--------|-------------|
 | `--base-url` | obrigatória | URL pública |
 | `--origin` | obrigatória | Origem exata aceita nos `POST`s: a origem da página do admin |
-| `--listen` | `127.0.0.1:8090` | Precisa começar com `127.0.0.1:`, `localhost:` ou `[::1]:` |
-| `--admin-listen` | vazio | Listener do admin, só loopback. Obrigatória com `--static`, numa porta diferente de `--listen` |
+| `--listen` | `127.0.0.1:8090` | Precisa começar com `127.0.0.1:`, `localhost:` ou `[::1]:`, a menos que `--listen-any` esteja ligada |
+| `--listen-any` | desligada | Permite `--listen` e `--admin-listen` fora do loopback (por exemplo `0.0.0.0:8090`). Só é aceita quando o `--auth` verifica identidade (`access` e `jwt`); com `none` ou `tailscale` é recusada na partida, até em endereço de loopback. Veja [container.md](container.md) |
+| `--admin-listen` | vazio | Listener do admin, só loopback a menos que `--listen-any` esteja ligada. Obrigatória com `--static`, numa porta diferente de `--listen` |
 | `--root` | diretório atual com `dumps-meta/` | Raiz dos dumps |
 | `--auth` | `access` | `access` exige `--team` e `--aud`. `tailscale` aceita `--allow` repetida, opcional. `jwt` verifica um token OIDC ou IAP e exige as flags `--jwt-*` e `--hd`. `none` é para o modo local. Veja [auth.md](auth.md) |
 | `--team` | vazio | Host do time no Access (obrigatório com `access`) |
@@ -306,7 +307,7 @@ Sem `--static`, um listener serve a API em `/_dumps/api/*` e o `/healthz`, e qua
 
 Com `--static`, são dois listeners. O `--listen` serve só `dumps/`, e o `--admin-listen` serve a listagem em `/_dumps/` e a API. A API só aceita a origem do admin.
 
-O `GET /healthz` responde `ok` sem login.
+O `GET /healthz` responde `ok` sem login. Ele fica antes do portão de auth, aceita só `GET`, não devolve versão e nunca toca o `--root`, então serve para probes de liveness de contêiner. Ele não mostra que o volume está montado, e no `--static` sombreia um dump de id `healthz`. O `--admin-listen` sem `--static` é validado, mas ignorado.
 
 #### Publicar por HTTPS
 

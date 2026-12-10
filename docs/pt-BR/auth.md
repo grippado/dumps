@@ -45,7 +45,7 @@ Este modo confia num header comum. Só é seguro quando o `tailscale serve` é o
 
 ## jwt (token OIDC ou IAP, Google Workspace)
 
-Configuração: só flags do `dumpsd serve`. O CLI ainda não grava este modo num serviço: `DUMPS_AUTH` continua aceitando `access` e `tailscale`, e o `install-dumpsd` recusa qualquer outro valor. Rode o `dumpsd serve --auth jwt` por conta própria (um arquivo de unit, um contêiner) e mantenha em loopback como nos outros modos.
+Configuração: só flags do `dumpsd serve`. O CLI ainda não grava este modo num serviço: `DUMPS_AUTH` continua aceitando `access` e `tailscale`, e o `install-dumpsd` recusa qualquer outro valor. Rode o `dumpsd serve --auth jwt` por conta própria (um arquivo de unit, um contêiner). Ele escuta em loopback por padrão; o `--listen-any` é aceito com este modo para um contêiner, veja [container.md](container.md).
 
 ```text
 dumpsd serve --base-url <url> --origin <url> --auth jwt \
