@@ -32,6 +32,7 @@ DUMPS_HOST=local
 
 # Admin login for the installed service: access (Cloudflare Access JWT) | tailscale (tailscale serve identity).
 # Local mode (dumps serve-local) always runs without login on loopback.
+# An OIDC or IAP token (dumpsd serve --auth jwt, with roles) is started with dumpsd flags, not with DUMPS_AUTH. See docs/auth.md.
 # DUMPS_AUTH=access
 # DUMPS_ACCESS_TEAM=yourteam.cloudflareaccess.com
 # DUMPS_ACCESS_AUD=<Application Audience (AUD) tag of the admin Access app>

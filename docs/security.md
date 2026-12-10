@@ -5,7 +5,7 @@ dumps is a self-hosted publisher for static HTML. Its artifact listener has no b
 ## Model
 
 - **The artifact host serves only static `dumps/` files, with no built-in login.** Manifests (`dumps-meta/`), staging, `bin/` and the listing live outside the docroot. The Caddy example hides dotfiles and redirects `index.html` and `.html` URLs to clean ones. In local mode, `dumpsd --static` applies the same rules: dotfile segments return 404, `/_dumps` returns 404 on the dumps origin, and only `dumps/` is served there. The artifact origin is public unless an upstream SSO or VPN policy gates the whole host.
-- **The admin host is behind a login.** The listing page and `/_dumps/api/*` should only be reachable through Cloudflare Access or Tailscale. `dumpsd` also verifies the identity itself (JWT or Tailscale header), the `Origin` and the request shape. See [auth.md](auth.md).
+- **The admin host is behind a login.** The listing page and `/_dumps/api/*` should only be reachable through Cloudflare Access or Tailscale. `dumpsd` also verifies the identity itself (JWT or Tailscale header; `--auth jwt` also enforces a Workspace `hd` and the reader, publisher and admin roles), the `Origin` and the request shape. See [auth.md](auth.md).
 - **`dumpsd serve` listens on loopback only.** It refuses any other `--listen` or `--admin-listen` address. Nothing opens an inbound port on the internet; a tunnel does the exposure.
 - **One writer.** Home, listing and manifests are written only by `dumpsd`, under a file lock, using write-then-rename. Publishing uploads to staging and swaps in atomically with rollback.
 - **Local mode has two origins.** The dumps are served on one port and the admin on another. The API accepts only the admin origin, so a dump's JavaScript cannot call it. See [local.md](local.md).
@@ -27,8 +27,10 @@ dumps is a self-hosted publisher for static HTML. Its artifact listener has no b
 | Someone who reaches the admin API without a login | Nothing: `403` | Archive, rename or delete |
 | Someone who forges a JWT | Nothing | Sign with the Cloudflare key. `alg: none` and `HS256` are rejected |
 | A token from another Access app of the same team | Nothing | Pass the `aud` check |
+| With `--auth jwt`: a valid token of another Google domain, an unverified email, or a token signed with the other algorithm | Nothing | Pass the `hd`, `email_verified` and `alg` checks |
+| With `--auth jwt`: a user who passes `hd` but is not listed as publisher or admin | Authenticate as reader | Publish (`403`) or call the admin actions (`403`) |
 | An expired token, or one from another team | Nothing | Pass the `exp` and `iss` checks |
-| A logged-in user who is allowed by your policy | Archive, unarchive, rename, delete any dump. With `serve --publish` on, also publish or replace any dump | Publish or change content while `--publish` is off (that needs ssh to the server), run commands |
+| A logged-in user who is allowed by your policy (with `--auth jwt`, one listed as admin; a publisher can only publish) | Archive, unarchive, rename, delete any dump. With `serve --publish` on, also publish or replace any dump | Publish or change content while `--publish` is off (that needs ssh to the server), run commands |
 | JavaScript inside a dump, in local mode | Read the other dumps on the dumps origin | Call the admin API (its `Origin` is not the admin origin, and the dumps listener has no API) |
 | An ssh user with your key | Everything | |
 

@@ -276,7 +276,7 @@ Runs an admin action from the shell. `title` reads the new title from stdin. Bes
 ### serve
 
 ```text
-dumpsd serve --base-url <url> --origin <url> [--listen <addr>] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|none] [--team <host>] [--aud <tag>] [--allow <login>]... [--static]
+dumpsd serve --base-url <url> --origin <url> [--listen <addr>] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|jwt|none] [--team <host>] [--aud <tag>] [--allow <login|email|@group>]... [--jwt-issuer <url>] [--jwt-audience <aud>] [--jwt-jwks-url <https-url>] [--hd <domain>] [--jwt-header <name>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <email|@group>]... [--role-admin <email|@group>]... [--static]
 ```
 
 Runs the admin HTTP API.
@@ -288,10 +288,19 @@ Runs the admin HTTP API.
 | `--listen` | `127.0.0.1:8090` | Must start with `127.0.0.1:`, `localhost:` or `[::1]:` |
 | `--admin-listen` | empty | Admin listener, loopback only. Required with `--static`, on a different port than `--listen` |
 | `--root` | current directory with `dumps-meta/` | Root of the dumps |
-| `--auth` | `access` | `access` requires `--team` and `--aud`. `tailscale` takes optional repeated `--allow`. `none` is for local mode. See [auth.md](auth.md) |
+| `--auth` | `access` | `access` requires `--team` and `--aud`. `tailscale` takes optional repeated `--allow`. `jwt` verifies an OIDC or IAP token and needs the `--jwt-*` flags and `--hd`. `none` is for local mode. See [auth.md](auth.md) |
 | `--team` | empty | Access team host (required with `access`) |
 | `--aud` | empty | Access application AUD (required with `access`) |
-| `--allow` | empty | Login allowed with `tailscale`. Repeat the flag for several |
+| `--allow` | empty | Login allowed with `tailscale`. With `jwt`, an email or `@group` allowed to read. Repeat the flag for several |
+| `--jwt-issuer` | empty | Exact `iss` of the token (required with `jwt`) |
+| `--jwt-audience` | empty | Value the token's `aud` must contain (required with `jwt`) |
+| `--jwt-jwks-url` | empty | `https://` URL of the public keys (required with `jwt`) |
+| `--hd` | empty | Google Workspace domain the `hd` claim must equal (required with `jwt`) |
+| `--jwt-header` | `Authorization` | Header with the token. `Authorization` takes `Bearer <token>`, another name takes the bare token |
+| `--jwt-alg` | `RS256` | `RS256` or `ES256`, one only |
+| `--jwt-groups-claim` | `groups` | Claim read for `@group` entries |
+| `--role-publisher` | empty | Email or `@group` allowed to publish with `jwt`. Repeat the flag for several |
+| `--role-admin` | empty | Email or `@group` allowed to use the admin API (and publish) with `jwt`. Repeat the flag for several |
 | `--static` | off | Serve the public site and the admin from this process. Only with `--auth none` and `--admin-listen`. This is what `dumps serve-local` uses |
 
 Without `--static`, one listener serves the API under `/_dumps/api/*` and `/healthz`, and every other path returns 404. In production the proxy serves the files.

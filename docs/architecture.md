@@ -110,9 +110,9 @@ Because `flock` is used, `dumpsd` targets Unix systems (Linux, macOS, Android).
 
 The admin page is the private listing at `<DUMPS_LIST_URL>`. In production the default is `<DUMPS_URL>/_dumps/` unless you set `DUMPS_LIST_URL` to the admin host. In local mode it is `http://localhost:8091/_dumps/`. Its buttons call `POST /_dumps/api/<archive|unarchive|title|delete>` with `{"id": "..."}` (plus `"title"` for `title`).
 
-1. The browser reaches the admin host. Your login layer (Cloudflare Access, Tailscale) authenticates the user.
+1. The browser reaches the admin host. Your login layer (Cloudflare Access, Tailscale, or an OIDC or IAP proxy with `--auth jwt`) authenticates the user.
 2. The proxy sends `/_dumps/api/*` to `dumpsd serve` on `127.0.0.1:8090` and serves `/_dumps/*` from the listing directory.
-3. `dumpsd` verifies the identity, the `Origin` header, the content type and the body ([auth.md](auth.md)), then changes the manifest under the lock and re-renders. If the render fails, the previous manifest is restored.
+3. `dumpsd` verifies the identity, the `Origin` header, the content type and the body ([auth.md](auth.md)), then (with `--auth jwt`, the role of the caller) changes the manifest under the lock and re-renders. If the render fails, the previous manifest is restored.
 
 In local mode there is no proxy: `dumpsd serve --auth none --static` has two listeners, the dumps on `DUMPS_LISTEN` and the admin (listing and API) on `DUMPS_ADMIN_LISTEN`. The API accepts only the admin origin, so JavaScript in a dump cannot call it.
 

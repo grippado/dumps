@@ -5,7 +5,7 @@ O dumps é um publicador auto-hospedado de HTML estático. O listener de artefat
 ## Modelo
 
 - **O host de artefatos serve apenas arquivos estáticos de `dumps/`, sem login próprio.** Manifests (`dumps-meta/`), staging, `bin/` e a listagem ficam fora da pasta servida. O Caddy de exemplo esconde arquivos com ponto no início e redireciona as URLs `index.html` e `.html` para as limpas. No modo local, o `dumpsd --static` aplica as mesmas regras: segmentos com ponto no início devolvem 404, `/_dumps` devolve 404 na origem dos dumps, e só `dumps/` é servido ali. A origem dos artefatos é pública, a menos que uma policy externa de SSO ou VPN proteja o host inteiro.
-- **O host do admin fica atrás de login.** A página da listagem e `/_dumps/api/*` só devem ser alcançáveis por Cloudflare Access ou Tailscale. O `dumpsd` também verifica a identidade por conta própria (JWT ou header do Tailscale), o `Origin` e o formato do pedido. Veja [auth.md](auth.md).
+- **O host do admin fica atrás de login.** A página da listagem e `/_dumps/api/*` só devem ser alcançáveis por Cloudflare Access ou Tailscale. O `dumpsd` também verifica a identidade por conta própria (JWT ou header do Tailscale; `--auth jwt` ainda exige um `hd` do Workspace e os papéis de leitor, publicador e admin), o `Origin` e o formato do pedido. Veja [auth.md](auth.md).
 - **O `dumpsd serve` escuta só em loopback.** Ele recusa qualquer outro endereço em `--listen` ou `--admin-listen`. Nada abre uma porta de entrada na internet; quem expõe é o túnel.
 - **Um único escritor.** Home, listagem e manifests são gravados só pelo `dumpsd`, sob um lock de arquivo, com gravação seguida de rename. A publicação envia para o staging e troca de forma atômica, com rollback.
 - **O modo local tem duas origens.** Os dumps são servidos numa porta e o admin noutra. A API só aceita a origem do admin, então o JavaScript de um dump não consegue chamá-la. Veja [local.md](local.md).
@@ -27,8 +27,10 @@ O dumps é um publicador auto-hospedado de HTML estático. O listener de artefat
 | Quem chega à API do admin sem login | Nada: `403` | Arquivar, renomear nem apagar |
 | Quem forja um JWT | Nada | Assinar com a chave da Cloudflare. `alg: none` e `HS256` são recusados |
 | Um token de outro app do Access, do mesmo time | Nada | Passar na checagem de `aud` |
+| Com `--auth jwt`: um token válido de outro domínio do Google, um e-mail não verificado ou um token assinado com o outro algoritmo | Nada | Passar nas checagens de `hd`, `email_verified` e `alg` |
+| Com `--auth jwt`: um usuário que passa no `hd` mas não está listado como publicador nem admin | Autenticar como leitor | Publicar (`403`) nem chamar as ações do admin (`403`) |
 | Um token expirado, ou de outro time | Nada | Passar nas checagens de `exp` e `iss` |
-| Um usuário logado e permitido pela sua policy | Arquivar, desarquivar, renomear e apagar qualquer dump. Com `serve --publish` ligado, também publicar ou substituir qualquer dump | Publicar nem alterar conteúdo enquanto `--publish` está desligado (isso exige ssh no servidor), nem executar comandos |
+| Um usuário logado e permitido pela sua policy (com `--auth jwt`, um listado como admin; um publicador só publica) | Arquivar, desarquivar, renomear e apagar qualquer dump. Com `serve --publish` ligado, também publicar ou substituir qualquer dump | Publicar nem alterar conteúdo enquanto `--publish` está desligado (isso exige ssh no servidor), nem executar comandos |
 | JavaScript dentro de um dump, no modo local | Ler os outros dumps da origem dos dumps | Chamar a API do admin (o `Origin` dele não é o da origem do admin, e o listener dos dumps não tem API) |
 | Um usuário ssh com a sua chave | Tudo | |
 
