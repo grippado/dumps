@@ -165,3 +165,80 @@ func TestUnprepareCmdUsage(t *testing.T) {
 		t.Fatal("pasta inexistente deveria sair 1")
 	}
 }
+
+func TestCutSpansOverlapping(t *testing.T) {
+	data := []byte("0123456789")
+	cases := []struct {
+		name  string
+		spans []span
+		want  string
+	}{
+		{"contido", []span{{2, 8}, {3, 5}}, "0189"},
+		{"contido fora de ordem", []span{{3, 5}, {2, 8}}, "0189"},
+		{"cruzado", []span{{2, 6}, {4, 9}}, "019"},
+		{"iguais", []span{{2, 4}, {2, 4}}, "01456789"},
+		{"adjacentes", []span{{2, 4}, {4, 6}}, "016789"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := string(cutSpans(append([]byte(nil), data...), tc.spans)); got != tc.want {
+				t.Fatalf("quer %q, tem %q", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestUnprepareNestedChromeDoesNotPanic(t *testing.T) {
+	url := "https://dumps.example.com/x/"
+	doc := `<html><body><dumps-bar data-x="<dumps-footer data-url='` + url + `'></dumps-footer>" data-url="` + url + `"></dumps-bar>fim</body></html>`
+	dir := t.TempDir()
+	p := filepath.Join(dir, "index.html")
+	os.WriteFile(p, []byte(doc), 0o644)
+	if err := unprepareDir(dir, url); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(p)
+	if string(got) != "<html><body>fim</body></html>" {
+		t.Fatalf("resultado incoerente: %q", got)
+	}
+}
+
+func TestUnprepareKeepsAuthorMetaAfterRun(t *testing.T) {
+	url := "https://dumps.example.com/x/"
+	withImg := prepareSpec{Title: "Pagina", URL: url, Version: "abc", Authors: "[]", Bar: true, Footer: true, OGImage: "https://dumps.example.com/_/thumbs/x.jpg?v=1", OGAuthor: "A"}
+	noImg := withImg
+	noImg.OGImage = ""
+	tw := `<meta name="twitter:title" content="Outro titulo"><meta name="twitter:description" content="Outra descricao">`
+	card := `<meta name="twitter:card" content="summary">`
+	cases := []struct {
+		name string
+		sp   prepareSpec
+		head string
+	}{
+		{"og:image do autor fora de thumbs", withImg, `<meta property="og:image" content="https://autor.example/i.png">` + card + tw},
+		{"og:image:width do autor diferente de 640", noImg, `<meta property="og:image:width" content="1200">` + card + tw},
+		{"twitter:card do autor com valor estranho", withImg, `<meta name="twitter:card" content="player">` + tw},
+		{"twitter:title do autor diferente do titulo", noImg, tw},
+		{"og:image:alt do autor diferente do titulo", noImg, `<meta property="og:image:alt" content="alt do autor">` + card + tw},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := "<html><head>" + tc.head + "<title>m</title></head><body>m</body></html>"
+			dir := t.TempDir()
+			p := filepath.Join(dir, "index.html")
+			os.WriteFile(p, []byte(doc), 0o644)
+			injectAll(t, dir, tc.sp)
+			mid, _ := os.ReadFile(p)
+			if bytes.Equal(mid, []byte(doc)) {
+				t.Fatal("prepare não alterou o documento")
+			}
+			if err := unprepareDir(dir, url); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := os.ReadFile(p)
+			if string(got) != doc {
+				t.Fatalf("não voltou ao original\nquer: %q\ntem:  %q", doc, got)
+			}
+		})
+	}
+}

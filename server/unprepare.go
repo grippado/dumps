@@ -34,8 +34,12 @@ func cutSpans(data []byte, spans []span) []byte {
 	var out []byte
 	pos := 0
 	for _, s := range spans {
-		out = append(out, data[pos:s.from]...)
-		pos = s.to
+		if s.from > pos {
+			out = append(out, data[pos:s.from]...)
+		}
+		if s.to > pos {
+			pos = s.to
+		}
 	}
 	return append(out, data[pos:]...)
 }
