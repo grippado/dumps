@@ -29,7 +29,7 @@ func run(args []string) int {
 		fmt.Println(version)
 		return 0
 	case "capabilities":
-		fmt.Println("render serve apply prepare activate publish-https")
+		fmt.Println("render serve apply prepare activate publish-https auth-jwt")
 		return 0
 	case "render":
 		return renderCmd(args[1:])
@@ -50,7 +50,7 @@ func run(args []string) int {
 func usage() {
 	fmt.Fprintln(os.Stderr, "uso: dumpsd render --base-url <url> [--ga] [--no-lock] [--root <dir>]")
 	fmt.Fprintln(os.Stderr, "     dumpsd apply --base-url <url> [--root <dir>] <archive|unarchive|title|delete> <id>  (title lê o título do stdin)")
-	fmt.Fprintln(os.Stderr, "     dumpsd serve --base-url <url> --origin <url> [--auth access|tailscale|none] [--team <host> --aud <tag>] [--allow <login>]... [--listen <addr>] [--static --admin-listen <addr>] [--root <dir>] [--publish [--publish-max-bytes <n>] [--publish-max-unpacked <n>] [--publish-max-files <n>] [--publish-timeout <dur>]]")
+	fmt.Fprintln(os.Stderr, "     dumpsd serve --base-url <url> --origin <url> [--auth access|tailscale|jwt|none] [--team <host> --aud <tag>] [--jwt-issuer <url> --jwt-audience <aud> --jwt-jwks-url <https-url> --hd <domain> [--jwt-header <name>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <email|@group>]... [--role-admin <email|@group>]...] [--allow <login|email|@group>]... [--listen <addr>] [--static --admin-listen <addr>] [--root <dir>] [--publish [--publish-max-bytes <n>] [--publish-max-unpacked <n>] [--publish-max-files <n>] [--publish-timeout <dur>]]")
 	fmt.Fprintln(os.Stderr, "     dumpsd prepare --dir <pasta> [--manifest <arquivo>]  (especificação JSON pelo stdin)")
 	fmt.Fprintln(os.Stderr, "     dumpsd activate --base-url <url> [--ga] [--root <dir>] <id>")
 	fmt.Fprintln(os.Stderr, "     dumpsd version")
