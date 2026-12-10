@@ -1,0 +1,46 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dumps
+resources:
+  - ../../base
+images:
+  - name: dumpsd
+    newName: registry.example.com/dumps/dumpsd
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+configMapGenerator:
+  - name: dumps-config
+    literals:
+      - DUMPS_BASE_URL=https://dumps.example.com
+      - DUMPS_ADMIN_ORIGIN=https://dumps-admin.example.com
+      - DUMPS_JWT_ISSUER=https://issuer.example.com
+      - DUMPS_JWT_AUDIENCE=example-audience
+      - DUMPS_JWT_JWKS_URL=https://issuer.example.com/keys
+      - DUMPS_JWT_HEADER=Authorization
+      - DUMPS_JWT_ALG=RS256
+      - DUMPS_HD=example.com
+patches:
+  - target:
+      kind: Deployment
+      name: dumps
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --role-publisher=@example-publishers
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --role-admin=admin@example.com
+  - target:
+      kind: NetworkPolicy
+      name: dumps-ingress-only
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from/0/namespaceSelector/matchLabels
+        value:
+          kubernetes.io/metadata.name: example-ingress
+  - target:
+      kind: PersistentVolumeClaim
+      name: dumps-data
+    patch: |-
+      - op: add
+        path: /spec/storageClassName
+        value: example-storage-class
