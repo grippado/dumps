@@ -63,7 +63,11 @@ func newAccessVerifier(team, aud string) *accessVerifier {
 	}
 }
 
-func newOIDCVerifier(issuer, aud, jwksURL, alg, hd, groupsClaim string) *jwtVerifier {
+func newOIDCVerifier(issuer, aud, jwksURL, alg, hd, groupsClaim string) (*jwtVerifier, error) {
+	hd = strings.ToLower(strings.TrimSpace(hd))
+	if hd == "" {
+		return nil, errors.New("hd obrigatório")
+	}
 	client := *newHTTPClient()
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" {
@@ -83,7 +87,7 @@ func newOIDCVerifier(issuer, aud, jwksURL, alg, hd, groupsClaim string) *jwtVeri
 		groupsClaim: groupsClaim,
 		client:      &client,
 		now:         time.Now,
-	}
+	}, nil
 }
 
 func b64(s string) ([]byte, error) {
@@ -159,7 +163,7 @@ func (v *jwtVerifier) verify(token string) (accessClaims, error) {
 		return out, errors.New("token ainda não vale")
 	}
 	if v.hd != "" {
-		if claims.HD == nil || *claims.HD != v.hd {
+		if claims.HD == nil || strings.ToLower(*claims.HD) != v.hd {
 			return out, errors.New("hd não confere")
 		}
 		if claims.Verified != nil && !verifiedTrue(claims.Verified) {

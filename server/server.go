@@ -121,17 +121,18 @@ func serveCmd(args []string) int {
 		return 1
 	}
 	if *authMode != "jwt" {
-		for _, set := range []struct {
-			name string
-			used bool
-		}{
-			{"--jwt-issuer", *jwtIssuer != ""}, {"--jwt-audience", *jwtAudience != ""}, {"--jwt-jwks-url", *jwtJWKS != ""},
-			{"--hd", *hd != ""}, {"--role-publisher", len(rolePublishers) > 0}, {"--role-admin", len(roleAdmins) > 0},
-		} {
-			if set.used {
-				fmt.Fprintf(os.Stderr, "erro: %s só vale com --auth jwt\n", set.name)
-				return 1
+		bad := ""
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "jwt-issuer", "jwt-audience", "jwt-jwks-url", "jwt-header", "jwt-alg", "jwt-groups-claim", "hd", "role-publisher", "role-admin":
+				if bad == "" {
+					bad = f.Name
+				}
 			}
+		})
+		if bad != "" {
+			fmt.Fprintf(os.Stderr, "erro: --%s só vale com --auth jwt\n", bad)
+			return 1
 		}
 	}
 	if *static && *authMode != "none" {
@@ -436,7 +437,11 @@ func newJWTAuth(issuer, aud, jwksURL, header, alg, groupsClaim, hd string, allow
 	if hd == "" || strings.ContainsAny(hd, "@ \t") {
 		return zero, errors.New("--hd precisa ser um domínio, como example.com")
 	}
-	a := jwtAuth{v: newOIDCVerifier(issuer, aud, jwksURL, alg, hd, groupsClaim), header: header}
+	verifier, err := newOIDCVerifier(issuer, aud, jwksURL, alg, hd, groupsClaim)
+	if err != nil {
+		return zero, err
+	}
+	a := jwtAuth{v: verifier, header: header}
 	if a.allow, err = parseRoleSet(allow); err != nil {
 		return zero, fmt.Errorf("--allow: %w", err)
 	}

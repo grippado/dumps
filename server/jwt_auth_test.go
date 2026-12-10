@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,7 +105,11 @@ func oidcVerifier(t *testing.T, alg string, signers ...oidcSigner) *jwtVerifier 
 	t.Helper()
 	ts := httptest.NewServer(oidcJWKS(signers...))
 	t.Cleanup(ts.Close)
-	return newOIDCVerifier(oidcIssuer, oidcAud, ts.URL, alg, oidcHD, "groups")
+	v, err := newOIDCVerifier(oidcIssuer, oidcAud, ts.URL, alg, oidcHD, "groups")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
 }
 
 func TestOIDCVerifierMatrix(t *testing.T) {
@@ -127,6 +132,8 @@ func TestOIDCVerifierMatrix(t *testing.T) {
 				"email_verified string":  {oidcToken(t, good, alg, func(h, c map[string]any) { c["email_verified"] = "true" }), true},
 				"sem email_verified":     {oidcToken(t, good, alg, func(h, c map[string]any) { delete(c, "email_verified") }), true},
 				"sem nbf":                {oidcToken(t, good, alg, func(h, c map[string]any) { delete(c, "nbf") }), true},
+				"aud lista com a nossa":  {oidcToken(t, good, alg, func(h, c map[string]any) { c["aud"] = []string{"x", oidcAud} }), true},
+				"hd com outra caixa":     {oidcToken(t, good, alg, func(h, c map[string]any) { c["hd"] = "Example.COM" }), true},
 				"sem token":              {"", false},
 				"assinatura de outra":    {oidcToken(t, other, alg, nil), false},
 				"iss errado":             {oidcToken(t, good, alg, func(h, c map[string]any) { c["iss"] = "https://evil.example" }), false},
@@ -144,6 +151,7 @@ func TestOIDCVerifierMatrix(t *testing.T) {
 				"alg none":               {oidcToken(t, good, alg, func(h, c map[string]any) { h["alg"] = "none" }), false},
 				"alg HS256":              {oidcToken(t, good, alg, func(h, c map[string]any) { h["alg"] = "HS256" }), false},
 				"kid desconhecido":       {oidcToken(t, good, alg, func(h, c map[string]any) { h["kid"] = "zz" }), false},
+				"sem kid":                {oidcToken(t, good, alg, func(h, c map[string]any) { delete(h, "kid") }), false},
 				"claims trocadas":        {tamper(oidcToken(t, good, alg, nil)), false},
 			}
 			for name, tc := range cases {
@@ -189,7 +197,10 @@ func TestOIDCVerifierKeyCache(t *testing.T) {
 	}))
 	defer ts.Close()
 	now := time.Now()
-	v := newOIDCVerifier(oidcIssuer, oidcAud, ts.URL, "RS256", oidcHD, "groups")
+	v, err := newOIDCVerifier(oidcIssuer, oidcAud, ts.URL, "RS256", oidcHD, "groups")
+	if err != nil {
+		t.Fatal(err)
+	}
 	v.now = func() time.Time { return now }
 	tok := func(s oidcSigner) string {
 		return oidcToken(t, s, "RS256", func(h, c map[string]any) {
@@ -275,29 +286,48 @@ func TestNewJWTAuthFlags(t *testing.T) {
 	}
 }
 
+func busyAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	return l.Addr().String()
+}
+
 func TestServeJWTFlagErrors(t *testing.T) {
-	base := []string{"serve", "--base-url", testBase, "--origin", testOrigin, "--root", t.TempDir(), "--auth", "jwt"}
+	busy, busyAdmin := busyAddr(t), busyAddr(t)
+	_, port, _ := net.SplitHostPort(busy)
+	serve := func(extra ...string) []string {
+		return append([]string{"serve", "--base-url", testBase, "--origin", testOrigin, "--root", t.TempDir()}, extra...)
+	}
+	good := []string{"--jwt-issuer", "i", "--jwt-audience", "a", "--jwt-jwks-url", "https://x/j", "--hd", "example.com"}
 	cases := map[string][]string{
-		"sem nada":            {},
-		"jwks http":           {"--jwt-issuer", "i", "--jwt-audience", "a", "--jwt-jwks-url", "http://x/j", "--hd", "example.com"},
-		"sem hd":              {"--jwt-issuer", "i", "--jwt-audience", "a", "--jwt-jwks-url", "https://x/j"},
-		"listen fora do loop": {"--jwt-issuer", "i", "--jwt-audience", "a", "--jwt-jwks-url", "https://x/j", "--hd", "example.com", "--listen", "0.0.0.0:8090"},
-		"static":              {"--jwt-issuer", "i", "--jwt-audience", "a", "--jwt-jwks-url", "https://x/j", "--hd", "example.com", "--static", "--admin-listen", "127.0.0.1:9"},
+		"sem nada":            {"--auth", "jwt", "--listen", busy},
+		"jwks http":           {"--auth", "jwt", "--listen", busy, "--jwt-issuer", "i", "--jwt-audience", "a", "--jwt-jwks-url", "http://x/j", "--hd", "example.com"},
+		"sem hd":              {"--auth", "jwt", "--listen", busy, "--jwt-issuer", "i", "--jwt-audience", "a", "--jwt-jwks-url", "https://x/j"},
+		"listen fora do loop": append([]string{"--auth", "jwt", "--listen", "0.0.0.0:" + port}, good...),
+		"static":              append([]string{"--auth", "jwt", "--listen", busy, "--static", "--admin-listen", busyAdmin}, good...),
+		"papel malformado":    append([]string{"--auth", "jwt", "--listen", busy, "--role-admin", "sem-arroba"}, good...),
 	}
 	for name, extra := range cases {
 		t.Run(name, func(t *testing.T) {
-			if rc := run(append(append([]string{}, base...), extra...)); rc != 1 {
-				t.Fatalf("rc=%d, quer 1", rc)
+			if rc := run(serve(extra...)); rc != 1 {
+				t.Fatalf("rc=%d, quer 1 (4 significa que um guard sumiu e o listener tentou subir)", rc)
 			}
 		})
 	}
 	for _, flag := range [][]string{
 		{"--role-admin", "a@example.com"}, {"--role-publisher", "a@example.com"}, {"--hd", "example.com"},
 		{"--jwt-issuer", "i"}, {"--jwt-audience", "a"}, {"--jwt-jwks-url", "https://x/j"},
+		{"--jwt-header", "X-Goog-Iap-Jwt-Assertion"}, {"--jwt-alg", "RS256"}, {"--jwt-groups-claim", "groups"},
 	} {
-		args := append([]string{"serve", "--base-url", testBase, "--origin", testOrigin, "--root", t.TempDir(), "--auth", "none"}, flag...)
-		if rc := run(args); rc != 1 {
-			t.Fatalf("%v fora do modo jwt: rc=%d, quer 1", flag, rc)
+		for _, mode := range [][]string{{"--auth", "none"}, {"--auth", "tailscale"}} {
+			args := serve(append(append(append([]string{}, mode...), "--listen", busy), flag...)...)
+			if rc := run(args); rc != 1 {
+				t.Fatalf("%v com %v: rc=%d, quer 1", flag, mode, rc)
+			}
 		}
 	}
 }
