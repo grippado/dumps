@@ -41,7 +41,7 @@ cli/dumps config
 | `DUMPS_SITE` | empty | Path to a `site.json` pushed to the server on `install-dumpsd` (see below) |
 | `DUMPS_SERVICE` | `none` | Admin service to install: `none`, `termux-runit`, `systemd-user` or `launchd` |
 | `DUMPS_TARGET` | `linux/arm64` | `GOOS/GOARCH` of the remote server for `install-dumpsd`. Ignored in local mode (uses this machine) |
-| `DUMPS_LISTEN` | `127.0.0.1:8090` | Address of `dumpsd serve`. Must be loopback. In `serve-local` it is the dumps listener |
+| `DUMPS_LISTEN` | `127.0.0.1:8090` | Address of `dumpsd serve`. Must be loopback (the CLI never passes `--listen-any`). In `serve-local` it is the dumps listener |
 | `DUMPS_ADMIN_LISTEN` | `127.0.0.1:8091` | Admin listener of `dumps serve-local`. Must be loopback and on a different port than `DUMPS_LISTEN`. Not used by a service |
 | `DUMPS_ADMIN_ORIGIN` | empty | Exact origin of the admin page (for example `https://admin.example.com`). Required to install a service, and it is the URL and `Origin` of the https publish. `serve-local` falls back to `http://localhost:<DUMPS_ADMIN_LISTEN port>` |
 | `DUMPS_AUTH` | `access` | Login mode of the installed service: `access` or `tailscale`. See [auth.md](auth.md). `none` is refused for a service, and `serve-local` always uses `none` by itself |
@@ -233,7 +233,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate publish-https`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and exits 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate publish-https container-listener`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and exits 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 
@@ -276,7 +276,7 @@ Runs an admin action from the shell. `title` reads the new title from stdin. Bes
 ### serve
 
 ```text
-dumpsd serve --base-url <url> --origin <url> [--listen <addr>] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|none] [--team <host>] [--aud <tag>] [--allow <login>]... [--static]
+dumpsd serve --base-url <url> --origin <url> [--listen <addr> [--listen-any]] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|none] [--team <host>] [--aud <tag>] [--allow <login>]... [--static]
 ```
 
 Runs the admin HTTP API.
@@ -285,8 +285,9 @@ Runs the admin HTTP API.
 |------|---------|---------|
 | `--base-url` | required | Public URL |
 | `--origin` | required | Exact origin accepted on the `POST`s: the origin of the admin page |
-| `--listen` | `127.0.0.1:8090` | Must start with `127.0.0.1:`, `localhost:` or `[::1]:` |
-| `--admin-listen` | empty | Admin listener, loopback only. Required with `--static`, on a different port than `--listen` |
+| `--listen` | `127.0.0.1:8090` | Must start with `127.0.0.1:`, `localhost:` or `[::1]:`, unless `--listen-any` is set |
+| `--listen-any` | off | Allows a non-loopback `--listen` and `--admin-listen` (for example `0.0.0.0:8090`). Accepted only when `--auth` verifies identity (`access` today); with `none` or `tailscale` it is refused at startup, even on a loopback address. See [container.md](container.md) |
+| `--admin-listen` | empty | Admin listener, loopback only unless `--listen-any` is set. Required with `--static`, on a different port than `--listen` |
 | `--root` | current directory with `dumps-meta/` | Root of the dumps |
 | `--auth` | `access` | `access` requires `--team` and `--aud`. `tailscale` takes optional repeated `--allow`. `none` is for local mode. See [auth.md](auth.md) |
 | `--team` | empty | Access team host (required with `access`) |
@@ -298,7 +299,7 @@ Without `--static`, one listener serves the API under `/_dumps/api/*` and `/heal
 
 With `--static`, there are two listeners. `--listen` serves only `dumps/`, and `--admin-listen` serves the listing at `/_dumps/` and the API. The API accepts only the admin origin.
 
-`GET /healthz` answers `ok` without authentication.
+`GET /healthz` answers `ok` without authentication. It sits before the auth gate, accepts only `GET`, returns no version and never touches `--root`, so it is safe for container probes.
 
 #### Publishing over HTTPS
 

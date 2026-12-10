@@ -15,7 +15,7 @@ O dumps tem três partes: um CLI em bash que roda na sua máquina, um binário G
 | Proxy reverso | servidor | Serve `dumps/` ao público (exemplo de Caddy em `deploy/Caddyfile`) e o listener do admin |
 | Túnel | servidor | Expõe o proxy na internet (exemplo de cloudflared em `deploy/cloudflared.yml`) |
 
-Em produção, quem serve os arquivos é o proxy, e o `dumpsd serve` só atende a API do admin (`/_dumps/api/*`) e o `/healthz`. No modo local, o `dumps serve-local` liga `--static` e o `dumpsd` serve tudo no loopback, com os dumps e o admin em duas origens diferentes ([local.md](local.md)).
+Em produção, quem serve os arquivos é o proxy, e o `dumpsd serve` só atende a API do admin (`/_dumps/api/*`) e o `/healthz`. Num contêiner, o proxy é um sidecar no mesmo pod e o `dumpsd` mantém o bind em loopback, ou o `--listen-any` abre o bind quando o modo de auth verifica identidade ([container.md](container.md)). No modo local, o `dumps serve-local` liga `--static` e o `dumpsd` serve tudo no loopback, com os dumps e o admin em duas origens diferentes ([local.md](local.md)).
 
 O CLI só envia para `dumps-staging/` e para arquivos temporários em `dumps-meta/`. O `dumpsd` é o único escritor da pasta pública `dumps/`, dos manifests e da listagem.
 
