@@ -149,13 +149,15 @@ dumps pull --all --from <destination> [--dry] [--force] [--to <local destination
 
 A one-time import from a remote destination into the local dumps, so the local instance is the source again (this is not a two-way sync). It brings the published HTML, the title, the id and the state (archived or not). Dumps that were published as a single file stay a single file, a folder dump keeps its other files, and a dump archived on the remote arrives archived.
 
-- `--from <destination>` is required and names a registered destination ([Destinations](#destinations)) that is read over ssh (or a second local root). `--to` chooses the local destination that receives the dumps, and without it the default configuration is used. The receiving side must have `DUMPS_HOST=local`, and cannot be the same instance as `--from`.
-- `--all` brings every dump that exists on the remote and is missing locally. It cannot be mixed with ids.
-- `--dry` only prints what would happen (`trazer`, `sobrescrever` or `pular` per id, with the state and the title) and writes nothing.
+- `--from <destination>` is required and names a registered destination ([Destinations](#destinations)) that is read over ssh (or a second local root). `--to` chooses the local destination that receives the dumps, and without it the default configuration is used. The receiving side must have `DUMPS_HOST=local`, and cannot be the same instance as `--from` (same URL, or the same local root).
+- `--all` brings every dump that exists on the remote and is missing locally. It cannot be mixed with ids, and `--force` is refused with it (list the ids to overwrite). A remote manifest whose id does not match `^[a-z0-9][a-z0-9-]{0,62}$` is warned about and skipped, and a manifest that is not an object with a text `id` makes the verb exit 4 before anything is written.
+- `--dry` only prints the receiving instance (`destino local: <root> <url>`) and what would happen (`trazer`, `sobrescrever` or `pular` per id, with the state and the title) and writes nothing.
 - Without `--force`, an id that already exists locally is skipped and the output says so, with exit 0. Running the same pull twice changes nothing the second time. With `--force` the local dump is replaced by the remote one, including its archived state.
 - An id that does not exist on the remote exits 1 before anything is written.
 
 How it works: the CLI reads the manifests and the content folder of each dump from the source, runs `dumpsd unprepare` on a temporary copy to remove the bar, footer and Open Graph tags that the remote server injected (the remote disk only holds the injected file, there is no raw copy), and then publishes that copy with `dumps publish --id <id>` into the local instance. So the local `dumpsd` stays the only writer, the bar and the Open Graph tags are built again for the local URL, and the thumbnail is made again. A republish with `--force` of an archived dump unarchives it locally when the remote is active.
+
+Titles, authors and ids from the remote are stripped of terminal control characters before they are printed or passed on, and a title or author that is exactly `--to`, `--to=x` or `-to` gets a leading space so it is not read as the destination flag. The copy of the content is made without symlinks and its permissions are normalised to 0755 for folders and 0644 for files. The ssh calls that read the source add `ServerAliveInterval=15` and `ServerAliveCountMax=4`. After `unprepare`, a dump whose HTML still has a `<dumps-bar`, a `<dumps-footer`, the remote thumbnail URL or the remote `og:url` fails (usually the manifest URL does not match the HTML) and is not published.
 
 Limits:
 
@@ -163,7 +165,7 @@ Limits:
 - The local `dumpsd` must have the `unprepare` capability (run `dumps install-dumpsd` once).
 - The title is passed to the local publish when it was set by hand on the remote or differs from the `<title>` of the HTML, and in that case it is locked locally like any title set with `--title`.
 - `created` and `machine` are the local ones, not the remote ones. If the remote dump has no authors, the local default (`DUMPS_AUTHORS`) applies.
-- Exit codes: 0 done (or nothing to do), 1 usage or validation (including an id missing on the remote), 3 a server could not be reached, 4 a read or a publish failed (the summary line says how many failed; the ones that worked stay).
+- A failure on one id does not stop the others: it is counted, the rest go on, and the summary line says how many failed. Exit codes: 0 done (or nothing to do), 1 usage or validation (including an id missing on the remote), 3 when every failure was a lost connection, 4 for any other read or publish failure (the ones that worked stay), and 3 or 4 when the manifest list itself cannot be read.
 
 ### Verify an instance
 
@@ -299,7 +301,7 @@ The CLI calls it over ssh (or locally), so the server needs no `flock` command: 
 dumpsd unprepare --dir <folder> --url <dump url>
 ```
 
-Undoes `prepare` on every HTML file of `--dir`: it removes the `<dumps-bar>` and `<dumps-footer>` tags with their script tag, and the run of Open Graph and Twitter card tags that `prepare` put right after `<head>`. It only touches what carries `--url` (the dump URL stored in the manifest) and the exact shape `prepare` writes, so tags written by the author stay. UTF-16 files are skipped. It is the step `dumps pull` uses to get the HTML back as it was before the publish, because the server keeps only the injected file.
+Undoes `prepare` on every HTML file of `--dir`: it removes the `<dumps-bar>` and `<dumps-footer>` tags with their script tag, and the run of Open Graph and Twitter card tags that `prepare` put right after `<head>`. `--url` must be `http(s)://host/path/` with the final slash, and `--dir` cannot be a symlink. It only touches what carries `--url` (the dump URL stored in the manifest) and the exact shape `prepare` writes, so tags written by the author stay. The injected run is recognised tag by tag, by value: the fixed values `prepare` writes (type, site name, locale, thumbnail URL under the same origin, card), the title repeated in `og:title`, `twitter:title` and `og:image:alt`, and the description repeated in `og:description` and `twitter:description`. A run is removed when it has the dump `og:url`, or (when the author set their own `og:url`) the `og:type`, `og:site_name` and `og:locale` that `prepare` writes. An author tag glued right after the run stays unless its value is exactly the one `prepare` would have written. UTF-16 files are skipped. It is the step `dumps pull` uses to get the HTML back as it was before the publish, because the server keeps only the injected file.
 
 ### apply
 

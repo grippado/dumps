@@ -149,13 +149,15 @@ dumps pull --all --from <destino> [--dry] [--force] [--to <destino local>]
 
 Importação pontual de um destino remoto para o dumps local, para o local voltar a ser a fonte (não é sincronização nos dois sentidos). Traz o HTML publicado, o título, o id e o estado (arquivado ou não). Dump publicado como arquivo único continua arquivo único, dump de pasta mantém os outros arquivos, e dump arquivado no remoto chega arquivado.
 
-- `--from <destino>` é obrigatório e nomeia um destino registrado ([Destinos](#destinos)) lido por ssh (ou uma segunda raiz local). `--to` escolhe o destino local que recebe os dumps, e sem ele vale a configuração padrão. Quem recebe precisa ter `DUMPS_HOST=local` e não pode ser a mesma instância do `--from`.
-- `--all` traz todo dump que existe no remoto e falta no local. Não pode ser misturado com ids.
-- `--dry` só imprime o que aconteceria (`trazer`, `sobrescrever` ou `pular` por id, com o estado e o título) e não grava nada.
+- `--from <destino>` é obrigatório e nomeia um destino registrado ([Destinos](#destinos)) lido por ssh (ou uma segunda raiz local). `--to` escolhe o destino local que recebe os dumps, e sem ele vale a configuração padrão. Quem recebe precisa ter `DUMPS_HOST=local` e não pode ser a mesma instância do `--from` (mesma URL, ou a mesma raiz local).
+- `--all` traz todo dump que existe no remoto e falta no local. Não pode ser misturado com ids, e `--force` é recusado com ele (liste os ids a sobrescrever). Um manifest remoto cujo id não casa com `^[a-z0-9][a-z0-9-]{0,62}$` é avisado e pulado, e um manifest que não seja um objeto com `id` em texto faz o verbo sair 4 antes de gravar qualquer coisa.
+- `--dry` só imprime a instância que recebe (`destino local: <raiz> <url>`) e o que aconteceria (`trazer`, `sobrescrever` ou `pular` por id, com o estado e o título) e não grava nada.
 - Sem `--force`, um id que já existe no local é pulado e a saída diz isso, com saída 0. Rodar o mesmo pull duas vezes não muda nada na segunda. Com `--force` o dump local é substituído pelo do remoto, inclusive o estado de arquivado.
 - Um id que não existe no remoto termina com saída 1 antes de gravar qualquer coisa.
 
 Como funciona: o CLI lê os manifests e a pasta de conteúdo de cada dump na origem, roda `dumpsd unprepare` numa cópia temporária para remover a barra, o rodapé e as tags Open Graph que o servidor remoto injetou (o disco remoto guarda só o arquivo injetado, não há cópia crua) e então publica essa cópia com `dumps publish --id <id>` na instância local. Assim o `dumpsd` local continua sendo o único escritor, a barra e as tags Open Graph são refeitas para a URL local, e a miniatura é gerada de novo. Um `--force` sobre um dump arquivado no local o desarquiva quando o remoto está ativo.
+
+Título, autores e ids do remoto perdem os caracteres de controle de terminal antes de serem impressos ou repassados, e um título ou autor que seja exatamente `--to`, `--to=x` ou `-to` ganha um espaço na frente para não ser lido como a flag do destino. A cópia do conteúdo é feita sem symlinks e as permissões são normalizadas para 0755 nas pastas e 0644 nos arquivos. As chamadas ssh que leem a origem acrescentam `ServerAliveInterval=15` e `ServerAliveCountMax=4`. Depois do `unprepare`, um dump cujo HTML ainda tenha `<dumps-bar`, `<dumps-footer`, a URL da miniatura do remoto ou o `og:url` do remoto falha (em geral a URL do manifest não bate com o HTML) e não é publicado.
 
 Limites:
 
@@ -163,7 +165,7 @@ Limites:
 - O `dumpsd` local precisa da capacidade `unprepare` (rode `dumps install-dumpsd` uma vez).
 - O título é passado ao publish local quando foi definido à mão no remoto ou difere do `<title>` do HTML, e nesse caso fica travado no local como todo título definido com `--title`.
 - `created` e `machine` são os locais, não os do remoto. Se o dump remoto não tem autores, vale o padrão local (`DUMPS_AUTHORS`).
-- Códigos de saída: 0 feito (ou nada a fazer), 1 uso ou validação (inclusive id inexistente no remoto), 3 algum servidor inalcançável, 4 falha de leitura ou de publicação (a linha de resumo diz quantas falharam; as que deram certo ficam).
+- A falha de um id não interrompe os outros: ela é contada, o resto segue, e a linha de resumo diz quantas falharam. Códigos de saída: 0 feito (ou nada a fazer), 1 uso ou validação (inclusive id inexistente no remoto), 3 quando todas as falhas foram conexão perdida, 4 para qualquer outra falha de leitura ou de publicação (as que deram certo ficam), e 3 ou 4 quando a própria lista de manifests não pode ser lida.
 
 ### Verificar uma instância
 
@@ -298,7 +300,7 @@ O CLI chama esse subcomando por ssh (ou localmente), então o servidor não prec
 dumpsd unprepare --dir <pasta> --url <url do dump>
 ```
 
-Desfaz o `prepare` em cada arquivo HTML de `--dir`: remove as tags `<dumps-bar>` e `<dumps-footer>` com a tag de script delas, e a sequência de tags Open Graph e Twitter card que o `prepare` pôs logo depois do `<head>`. Só mexe no que carrega `--url` (a URL do dump gravada no manifest) e no formato exato que o `prepare` escreve, então tags escritas pelo autor ficam. Arquivos UTF-16 são pulados. É o passo que o `dumps pull` usa para recuperar o HTML como era antes do publish, porque o servidor guarda só o arquivo já injetado.
+Desfaz o `prepare` em cada arquivo HTML de `--dir`: remove as tags `<dumps-bar>` e `<dumps-footer>` com a tag de script delas, e a sequência de tags Open Graph e Twitter card que o `prepare` pôs logo depois do `<head>`. `--url` precisa ser `http(s)://host/caminho/` com a barra final, e `--dir` não pode ser um symlink. Só mexe no que carrega `--url` (a URL do dump gravada no manifest) e no formato exato que o `prepare` escreve, então tags escritas pelo autor ficam. A sequência injetada é reconhecida tag a tag, por valor: os valores fixos que o `prepare` escreve (tipo, nome do site, locale, URL da miniatura na mesma origem, card), o título repetido em `og:title`, `twitter:title` e `og:image:alt`, e a descrição repetida em `og:description` e `twitter:description`. A sequência sai quando tem o `og:url` do dump ou, quando o autor definiu o próprio `og:url`, o `og:type`, o `og:site_name` e o `og:locale` que o `prepare` escreve. Uma tag do autor colada logo depois da sequência fica, a menos que o valor seja exatamente o que o `prepare` teria escrito. Arquivos UTF-16 são pulados. É o passo que o `dumps pull` usa para recuperar o HTML como era antes do publish, porque o servidor guarda só o arquivo já injetado.
 
 ### apply
 
