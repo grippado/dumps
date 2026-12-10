@@ -29,7 +29,7 @@ func run(args []string) int {
 		fmt.Println(version)
 		return 0
 	case "capabilities":
-		fmt.Println("render serve apply prepare activate publish-https auth-jwt container-listener")
+		fmt.Println("render serve apply prepare activate unprepare publish-https auth-jwt container-listener")
 		return 0
 	case "render":
 		return renderCmd(args[1:])
@@ -41,6 +41,8 @@ func run(args []string) int {
 		return prepareCmd(args[1:])
 	case "activate":
 		return activateCmd(args[1:])
+	case "unprepare":
+		return unprepareCmd(args[1:])
 	default:
 		usage()
 		return 1
@@ -53,6 +55,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "     dumpsd serve --base-url <url> --origin <url> [--auth access|tailscale|jwt|none] [--team <host> --aud <tag>] [--jwt-issuer <url> --jwt-audience <aud> --jwt-jwks-url <https-url> --hd <domain> [--jwt-header <name>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <email|@group>]... [--role-admin <email|@group>]...] [--allow <login|email|@group>]... [--listen <addr> [--listen-any]] [--static --admin-listen <addr>] [--root <dir>] [--publish [--publish-max-bytes <n>] [--publish-max-unpacked <n>] [--publish-max-files <n>] [--publish-timeout <dur>]]")
 	fmt.Fprintln(os.Stderr, "     dumpsd prepare --dir <pasta> [--manifest <arquivo>]  (especificação JSON pelo stdin)")
 	fmt.Fprintln(os.Stderr, "     dumpsd activate --base-url <url> [--ga] [--root <dir>] <id>")
+	fmt.Fprintln(os.Stderr, "     dumpsd unprepare --dir <pasta> --url <url do dump>  (desfaz a barra, o footer e o Open Graph injetados pelo prepare)")
 	fmt.Fprintln(os.Stderr, "     dumpsd version")
 }
 
