@@ -79,6 +79,15 @@ func (e *verifyEnv) handle(w http.ResponseWriter, r *http.Request) {
 			if loc == "" {
 				loc = "https://login.invalid/auth"
 			}
+			if strings.HasSuffix(loc, " ") {
+				conn, buf, err := w.(http.Hijacker).Hijack()
+				if err == nil {
+					buf.WriteString("HTTP/1.1 302 Found\r\nLocation: " + loc + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+					buf.Flush()
+					conn.Close()
+				}
+				return
+			}
 			w.Header().Set("Location", loc)
 		}
 		if authHdr != "" {
@@ -455,5 +464,62 @@ func TestCLIVerifySanitizesSSHError(t *testing.T) {
 	}
 	if !strings.Contains(out, strings.Repeat("x", 250)) {
 		t.Fatalf("controle: o erro do ssh deveria aparecer truncado:\n%s", out)
+	}
+}
+
+func TestCLIVerifyLocationHostNormalization(t *testing.T) {
+	cases := []struct {
+		name string
+		url  string
+		loc  func(e *verifyEnv) string
+		want int
+	}{
+		{"protocolo relativo, mesmo host", "", func(e *verifyEnv) string { return "//" + strings.TrimPrefix(e.srv.URL, "http://") + "/x" }, 4},
+		{"protocolo relativo, outro host", "", func(e *verifyEnv) string { return "//other.invalid/x" }, 6},
+		{"relativo com URL no parâmetro", "", func(e *verifyEnv) string { return "/login?next=https://other.invalid" }, 4},
+		{"maiúsculas no mesmo host", "localhost", func(e *verifyEnv) string { return "https://LOCALHOST/x" }, 4},
+		{"porta diferente no mesmo host", "", func(e *verifyEnv) string { return "https://127.0.0.1:9/x" }, 4},
+		{"userinfo no mesmo host", "", func(e *verifyEnv) string { return "https://user@127.0.0.1/x" }, 4},
+		{"sufixo do host", "", func(e *verifyEnv) string { return "https://127.0.0.1.evil.net/x" }, 6},
+		{"host no query de outro host", "", func(e *verifyEnv) string { return "https://evil.net/?x=127.0.0.1" }, 6},
+		{"host como userinfo de outro host", "", func(e *verifyEnv) string { return "https://127.0.0.1@evil.net/x" }, 6},
+		{"espaços finais no mesmo host", "localhost", func(e *verifyEnv) string { return "https://localhost   " }, 4},
+	}
+	for _, c := range cases {
+		e := newVerifyEnv(t)
+		loc := c.loc(e)
+		e.set(func() { e.gate, e.loc = 302, loc })
+		var env []string
+		if c.url != "" {
+			env = []string{"DUMPS_URL=" + strings.Replace(e.srv.URL, "127.0.0.1", c.url, 1)}
+		}
+		out, code := e.run(env, "verify")
+		if code != c.want {
+			t.Fatalf("%s: saída %d, esperava %d\n%s", c.name, code, c.want, out)
+		}
+		if c.want == 4 && !strings.Contains(out, "corrija DUMPS_URL para https") {
+			t.Fatalf("%s: faltou a dica de https no 302\n%s", c.name, out)
+		}
+	}
+	e := newVerifyEnv(t)
+	e.set(func() { e.gate, e.authHdr = 403, "cf-accessx" })
+	if out, code := e.run(nil, "verify"); code != 4 {
+		t.Fatalf("cf-accessx não é cabeçalho de portão: %d\n%s", code, out)
+	}
+}
+
+func TestCLIVerifyCredentialLineFlagsAdminHostMismatch(t *testing.T) {
+	e := newVerifyEnv(t)
+	e.writeCreds("X-Test-Cred: "+fakeCredential+"\n", 0o600)
+	env := []string{"DUMPS_HTTPS_HEADERS_FILE=" + e.creds}
+	out, _ := e.run(append(env, "DUMPS_ADMIN_ORIGIN=https://admin.example.com"), "verify")
+	if !strings.Contains(out, "(difere do host do admin)") {
+		t.Fatalf("faltou o aviso de host diferente:\n%s", out)
+	}
+	for _, admin := range []string{e.srv.URL, ""} {
+		out, _ = e.run(append(env, "DUMPS_ADMIN_ORIGIN="+admin), "verify")
+		if !strings.Contains(out, "credencial: enviada") || strings.Contains(out, "difere do host") {
+			t.Fatalf("admin %q: não deveria avisar:\n%s", admin, out)
+		}
 	}
 }

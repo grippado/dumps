@@ -1271,7 +1271,7 @@ verify_http() {
 verify_status() {
   if [[ "$1" == "000" ]]; then
     echo "sem resposta (conexão, DNS, TLS ou timeout de 15s)"
-  elif [[ "$1" =~ ^30[1378]$ && "$BASE_URL" == http://* ]]; then
+  elif [[ "$1" =~ ^30[12378]$ && "$BASE_URL" == http://* ]]; then
     echo "respondeu $1; se o servidor redireciona para https, corrija DUMPS_URL para https"
   else
     echo "respondeu $1"
@@ -1279,7 +1279,14 @@ verify_status() {
 }
 
 url_host() {
-  local h="${1#*://}"
+  local h
+  if [[ "$1" =~ ^[A-Za-z][A-Za-z0-9+.-]*:// ]]; then
+    h="${1#*://}"
+  elif [[ "$1" == //* ]]; then
+    h="${1#//}"
+  else
+    return 0
+  fi
   h="${h%%[/?#]*}"
   h="${h##*@}"
   h="${h%%:*}"
@@ -1287,7 +1294,7 @@ url_host() {
 }
 
 verify_header() {
-  tr -d '\r' <"$2" 2>/dev/null | awk -v want="$1" '{ i = index($0, ":"); if (i > 1 && tolower(substr($0, 1, i - 1)) == want) { v = substr($0, i + 1); sub(/^[ \t]+/, "", v); print v; exit } }'
+  tr -d '\r' <"$2" 2>/dev/null | awk -v want="$1" '{ i = index($0, ":"); if (i > 1 && tolower(substr($0, 1, i - 1)) == want) { v = substr($0, i + 1); sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); print v; exit } }'
 }
 
 verify_protected() {
@@ -1295,11 +1302,12 @@ verify_protected() {
   case "$code" in
     401) return 0 ;;
     403)
-      tr -d '\r' <"$headers" 2>/dev/null | awk '{ i = index($0, ":"); n = tolower(substr($0, 1, i - 1)); if (i > 1 && (n == "www-authenticate" || n ~ /^cf-access/)) found = 1 } END { exit !found }' && return 0 ;;
+      tr -d '\r' <"$headers" 2>/dev/null | awk '{ i = index($0, ":"); n = tolower(substr($0, 1, i - 1)); if (i > 1 && (n == "www-authenticate" || n ~ /^cf-access-/)) found = 1 } END { exit !found }' && return 0 ;;
     301|302|303|307|308)
       loc="$(verify_header location "$headers")"
-      [[ "$loc" == //* || "$loc" == *://* ]] || return 1
-      [[ "$(url_host "$loc")" != "$(url_host "$BASE_URL")" ]] && return 0 ;;
+      loc="$(url_host "$loc")"
+      [[ -n "$loc" ]] || return 1
+      [[ "$loc" != "$(url_host "$BASE_URL")" ]] && return 0 ;;
   esac
   return 1
 }
@@ -1327,7 +1335,7 @@ verify_instance() {
   if [[ -n "$HEADERS_FILE" ]]; then
     require_headers_file
     secure_origin "$BASE_URL" || die 1 "a credencial de DUMPS_HTTPS_HEADERS_FILE só é enviada para https://host[:porta] (http só em localhost ou 127.0.0.1): '$BASE_URL'"
-    echo "credencial: enviada para ${BASE_URL#*://} (arquivo $HEADERS_FILE)"
+    echo "credencial: enviada para ${BASE_URL#*://} (arquivo $HEADERS_FILE)$([[ -z "$ADMIN_ORIGIN" || "$(url_host "$ADMIN_ORIGIN")" == "$(url_host "$BASE_URL")" ]] || echo " (difere do host do admin)")"
   fi
   VERIFY_FAILED=0
   VERIFY_UNREACHABLE=0
