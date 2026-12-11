@@ -228,7 +228,7 @@ Uso:
   dumps rollback-dumpsd              volta ao dumpsd guardado pelo install-dumpsd e reinicia o serviço (sem DUMPS_SERVICE=none)
   dumps serve-local                  serve home e dumps em $LISTEN e o admin em $ADMIN_LISTEN (só com DUMPS_HOST=local)
   dumps config                       mostra a configuração efetiva
-  dumps verify                       confere uma instância no ar: versão do dumpsd, home, manifesto do PWA e barra
+  dumps verify                       confere uma instância no ar: versão do dumpsd, home, manifesto do PWA e barra (DUMPS_HTTPS_HEADERS_FILE autentica as checagens HTTP)
   dumps dest list                    lista os destinos registrados: nome, url e host
   dumps dest add <nome> --config <arquivo>           registra um destino a partir de um arquivo de config
   dumps dest add <nome> --url <url> --host <ssh|local> [--root <dir>]  (local exige --root)
@@ -250,7 +250,7 @@ no local); use --dry antes para ver o plano. O unprepare do dumpsd serve só a c
 
 Publica em $BASE_URL/<id>/ e mantém a listagem privada em $LIST_URL
 
-Saída: 0 ok · 1 uso ou validação · 2 caminho bloqueado · 3 servidor inalcançável · 4 falha remota · 5 binário trocado, mas o version final falhou (install-dumpsd, rollback-dumpsd)
+Saída: 0 ok · 1 uso ou validação · 2 caminho bloqueado · 3 servidor inalcançável · 4 falha remota · 5 binário trocado, mas o version final falhou (install-dumpsd, rollback-dumpsd) · 6 verify parcial: checagem HTTP inconclusiva por origem protegida, sem falha (3 vale sobre 4, e 4 sobre 6)
 
 Com DUMPS_TRANSPORT=https, só publish, config, dest e install-agent funcionam: o publish envia o conteúdo
 por HTTPS para DUMPS_ADMIN_ORIGIN, sem ssh. As credenciais ficam num arquivo 0600 (DUMPS_HTTPS_HEADERS_FILE).
@@ -1081,13 +1081,17 @@ https_cleanup() {
 }
 
 require_https_transport() {
-  local perm
   command -v curl >/dev/null || die 1 "curl não encontrado nesta máquina"
   command -v jq >/dev/null || die 1 "jq não encontrado nesta máquina"
   command -v tar >/dev/null || die 1 "tar não encontrado nesta máquina"
   secure_origin "$ADMIN_ORIGIN" || die 1 "DUMPS_ADMIN_ORIGIN precisa ser https://host[:porta] (http só em localhost ou 127.0.0.1): '$ADMIN_ORIGIN'"
   valid_url "$BASE_URL" || die 1 "DUMPS_URL ausente ou fora do formato http(s)://host[:porta]: '$BASE_URL'"
   [[ -n "$HEADERS_FILE" ]] || die 1 "DUMPS_TRANSPORT=https exige DUMPS_HTTPS_HEADERS_FILE (arquivo 0600 com as linhas de cabeçalho da credencial)"
+  require_headers_file
+}
+
+require_headers_file() {
+  local perm
   [[ -f "$HEADERS_FILE" ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE não é um arquivo: $HEADERS_FILE"
   perm="$(ls -ldL "$HEADERS_FILE" | cut -c1-10)"
   [[ "$perm" == "-rw-------" ]] || die 1 "DUMPS_HTTPS_HEADERS_FILE precisa ter modo 0600 (chmod 600): $HEADERS_FILE"
@@ -1243,21 +1247,83 @@ verify_fail() {
   echo "falhou  $1: $2" >&2
 }
 
+verify_skip() {
+  VERIFY_INCONCLUSIVE=$((VERIFY_INCONCLUSIVE + 1))
+  echo "inconclusiva  $1: $2" >&2
+}
+
 verify_ok() {
   echo "ok      $1: $2"
 }
 
 verify_http() {
-  local path="$1" body="$2" headers="$3" code
-  code="$(curl -sS --max-time 15 -o "$body" -D "$headers" -w '%{http_code}' "$BASE_URL$path" 2>/dev/null || true)"
+  local path="$1" body="$2" headers="$3" code proto="=https"
+  local -a opts=()
+  if [[ "$BASE_URL" == http://* ]]; then
+    proto="=http"
+    [[ -z "$HEADERS_FILE" ]] || opts=(--noproxy '*')
+  fi
+  [[ -z "$HEADERS_FILE" ]] || opts+=(-H "@$HEADERS_FILE")
+  code="$(curl -q -sS --proto "$proto" --max-redirs 0 ${opts[@]+"${opts[@]}"} --max-time 15 -o "$body" -D "$headers" -w '%{http_code}' "$BASE_URL$path" 2>/dev/null || true)"
   echo "${code:-000}"
 }
 
 verify_status() {
   if [[ "$1" == "000" ]]; then
     echo "sem resposta (conexão, DNS, TLS ou timeout de 15s)"
+  elif [[ "$1" =~ ^30[12378]$ && "$BASE_URL" == http://* ]]; then
+    echo "respondeu $1; se o servidor redireciona para https, corrija DUMPS_URL para https"
   else
     echo "respondeu $1"
+  fi
+}
+
+url_host() {
+  local h
+  if [[ "$1" =~ ^[A-Za-z][A-Za-z0-9+.-]*:// ]]; then
+    h="${1#*://}"
+  elif [[ "$1" == //* ]]; then
+    h="${1#//}"
+  else
+    return 0
+  fi
+  h="${h%%[/?#]*}"
+  h="${h##*@}"
+  h="${h%%:*}"
+  tr '[:upper:]' '[:lower:]' <<<"$h"
+}
+
+verify_header() {
+  tr -d '\r' <"$2" 2>/dev/null | awk -v want="$1" '{ i = index($0, ":"); if (i > 1 && tolower(substr($0, 1, i - 1)) == want) { v = substr($0, i + 1); sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); print v; exit } }'
+}
+
+verify_protected() {
+  local code="$1" headers="$2" loc
+  case "$code" in
+    401) return 0 ;;
+    403)
+      tr -d '\r' <"$headers" 2>/dev/null | awk '{ i = index($0, ":"); n = tolower(substr($0, 1, i - 1)); if (i > 1 && (n == "www-authenticate" || n ~ /^cf-access-/)) found = 1 } END { exit !found }' && return 0 ;;
+    301|302|303|307|308)
+      loc="$(verify_header location "$headers")"
+      loc="$(url_host "$loc")"
+      [[ -n "$loc" ]] || return 1
+      [[ "$loc" != "$(url_host "$BASE_URL")" ]] && return 0 ;;
+  esac
+  return 1
+}
+
+verify_gated() {
+  local check="$1" url="$2" code="$3" headers="$4" hint
+  verify_protected "$code" "$headers" || return 1
+  if [[ -n "$HEADERS_FILE" ]]; then
+    verify_fail "$check" "$url $(verify_status "$code"): a origem recusou a credencial de DUMPS_HTTPS_HEADERS_FILE; confira se ela está certa e não expirou"
+  else
+    if secure_origin "$BASE_URL"; then
+      hint="Defina DUMPS_HTTPS_HEADERS_FILE para autenticar"
+    else
+      hint="Use um DUMPS_URL em https para poder autenticar"
+    fi
+    verify_skip "$check" "$url $(verify_status "$code"): a origem parece protegida por login (heurística): não foi possível verificar por HTTP. Esta checagem NÃO PÔDE RODAR, e isso não prova falha do dump. $hint"
   fi
 }
 
@@ -1266,9 +1332,15 @@ verify_instance() {
   require_url
   command -v curl >/dev/null || die 1 "curl não encontrado nesta máquina"
   command -v jq >/dev/null || die 1 "jq não encontrado nesta máquina"
+  if [[ -n "$HEADERS_FILE" ]]; then
+    require_headers_file
+    secure_origin "$BASE_URL" || die 1 "a credencial de DUMPS_HTTPS_HEADERS_FILE só é enviada para https://host[:porta] (http só em localhost ou 127.0.0.1): '$BASE_URL'"
+    echo "credencial: enviada para ${BASE_URL#*://} (arquivo $HEADERS_FILE)$([[ -z "$ADMIN_ORIGIN" || "$(url_host "$ADMIN_ORIGIN")" == "$(url_host "$BASE_URL")" ]] || echo " (difere do host do admin)")"
+  fi
   VERIFY_FAILED=0
   VERIFY_UNREACHABLE=0
-  local work got want code ctype expected served vrc=0
+  VERIFY_INCONCLUSIVE=0
+  local work got want code ctype expected served err vrc=0
   work="$(mktemp -d)"
   VERIFY_WORK="$work"
   trap 'rm -rf "$VERIFY_WORK"' EXIT
@@ -1278,10 +1350,11 @@ verify_instance() {
   if [[ "$HOST" == "local" && ! -x "$ROOT/bin/dumpsd" ]]; then
     verify_fail versão "dumpsd ausente em $ROOT; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
   else
-    got="$(remote "bin/dumpsd version" 2>/dev/null)" || vrc=$?
+    got="$(remote "bin/dumpsd version" 2>"$work/ssh.err")" || vrc=$?
+    err="$(tr '[:cntrl:]' ' ' <"$work/ssh.err" 2>/dev/null | head -c 300 || true)"
     if [[ $vrc -eq 255 ]]; then
       VERIFY_UNREACHABLE=1
-      verify_fail versão "servidor inalcançável ($HOST). Confira o ssh, e o login do túnel se houver"
+      verify_fail versão "servidor inalcançável ($HOST). Confira o ssh, e o login do túnel se houver${err:+ (ssh: $err)}"
     elif [[ $vrc -eq 0 && -n "$got" ]]; then
       if [[ -z "$want" ]]; then
         verify_ok versão "binário instalado $got (o repo não informa versão para comparar)"
@@ -1290,13 +1363,17 @@ verify_instance() {
       else
         verify_fail versão "o binário instalado é $got, o repo tem $want; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
       fi
+    elif [[ $vrc -eq 127 ]]; then
+      verify_fail versão "bin/dumpsd não existe em $HOST; rode: dumps install-dumpsd${DEST:+ --to $DEST}${err:+ (ssh: $err)}"
     else
-      verify_fail versão "não consegui rodar bin/dumpsd version em $HOST"
+      verify_fail versão "não consegui rodar bin/dumpsd version em $HOST (saída $vrc)${err:+: $err}; rode: dumps install-dumpsd${DEST:+ --to $DEST}"
     fi
   fi
 
   code="$(verify_http / "$work/home" "$work/home.h")"
-  if [[ "$code" == "200" ]]; then
+  if verify_gated home "$BASE_URL/" "$code" "$work/home.h"; then
+    :
+  elif [[ "$code" == "200" ]]; then
     verify_ok home "$BASE_URL/ respondeu 200"
   else
     verify_fail home "$BASE_URL/ $(verify_status "$code"), esperado 200"
@@ -1304,7 +1381,9 @@ verify_instance() {
 
   code="$(verify_http /manifest.webmanifest "$work/pwa" "$work/pwa.h")"
   ctype="$(tr -d '\r' <"$work/pwa.h" 2>/dev/null | awk -F': ' 'tolower($1) == "content-type" { print tolower($2) }' | tail -n 1 || true)"
-  if [[ "$code" != "200" ]]; then
+  if verify_gated manifesto "$BASE_URL/manifest.webmanifest" "$code" "$work/pwa.h"; then
+    :
+  elif [[ "$code" != "200" ]]; then
     verify_fail manifesto "$BASE_URL/manifest.webmanifest $(verify_status "$code"), esperado 200"
   elif [[ "$ctype" != application/manifest+json* ]]; then
     verify_fail manifesto "content-type é '${ctype:-ausente}', esperado application/manifest+json"
@@ -1315,24 +1394,35 @@ verify_instance() {
   fi
 
   code="$(verify_http /_/dumps-bar.js "$work/bar" "$work/bar.h")"
-  if [[ "$code" != "200" ]]; then
-    verify_fail barra "$BASE_URL/_/dumps-bar.js $(verify_status "$code"), esperado 200$([[ "$code" != "404" ]] || echo "; a barra só é gravada num publish, rode: dumps publish")"
+  if verify_gated barra "$BASE_URL/_/dumps-bar.js" "$code" "$work/bar.h"; then
+    :
+  elif [[ "$code" != "200" ]]; then
+    verify_fail barra "$BASE_URL/_/dumps-bar.js $(verify_status "$code"), esperado 200$([[ "$code" != "404" ]] || echo "; a barra só é gravada num publish, rode: dumps publish${DEST:+ --to $DEST}")"
   else
     served="$(shasum -a 256 "$work/bar" | cut -c1-10)"
     if [[ "$served" == "$expected" ]]; then
       verify_ok barra "conteúdo igual ao do repo (?v=$served)"
     else
-      verify_fail barra "a barra servida é ?v=$served, o repo gera ?v=$expected; ela só é regravada num publish, rode: dumps publish"
+      verify_fail barra "a barra servida é ?v=$served, o repo gera ?v=$expected; ela só é regravada num publish, rode: dumps publish${DEST:+ --to $DEST}"
     fi
   fi
 
   rm -rf "$work"
   trap - EXIT
+  local pending=""
+  [[ $VERIFY_INCONCLUSIVE -eq 0 ]] || pending="; $VERIFY_INCONCLUSIVE checagem(ns) HTTP ficaram inconclusivas"
   if [[ $VERIFY_FAILED -ne 0 ]]; then
-    [[ $VERIFY_UNREACHABLE -eq 0 ]] || die 3 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}; o servidor não respondeu por ssh"
-    die 4 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}"
+    [[ $VERIFY_UNREACHABLE -eq 0 ]] || die 3 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}; o servidor não respondeu por ssh (a saída 3 vale mesmo com falha HTTP)$pending"
+    die 4 "$VERIFY_FAILED checagem(ns) falharam em ${DEST:-$BASE_URL}$pending"
   fi
-  echo "instância saudável: ${DEST:-$BASE_URL}"
+  if [[ $VERIFY_INCONCLUSIVE -ne 0 ]]; then
+    die 6 "verify parcial em ${DEST:-$BASE_URL}: $VERIFY_INCONCLUSIVE checagem(ns) HTTP não puderam rodar porque a origem exige credencial, e as demais passaram. Isso NÃO aprova a instância; defina DUMPS_HTTPS_HEADERS_FILE e rode de novo"
+  fi
+  if [[ -n "$want" ]]; then
+    echo "checagens passaram em ${DEST:-$BASE_URL}: binário instalado na versão esperada, e home, manifesto e barra servidos como esperado. Isso não prova qual processo responde por HTTP"
+  else
+    echo "checagens passaram em ${DEST:-$BASE_URL}: home, manifesto e barra servidos como esperado; a versão do binário NÃO foi comparada porque o repo não informa versão. Isso não prova qual processo responde por HTTP"
+  fi
 }
 
 pull_source() {

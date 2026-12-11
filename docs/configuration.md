@@ -53,7 +53,7 @@ cli/dumps config
 | `DUMPS_ROLE_PUBLISHER`, `DUMPS_ROLE_ADMIN`, `DUMPS_JWT_ALLOW` | empty | Space-separated emails or `@group` for `jwt`, one `--role-publisher`, `--role-admin` or `--allow` flag per item. See [auth.md](auth.md) |
 | `DUMPS_GA_ID` | empty | GA4 measurement ID (`G-XXXXXXX`). Empty disables analytics. Anything else is rejected. Starts with consent denied and shows an accept banner (see security.md) |
 | `DUMPS_TRANSPORT` | `ssh` | `ssh` (also the local mode) or `https`. With `https`, `publish` sends the bundle to `DUMPS_ADMIN_ORIGIN` instead of using ssh. See [Publishing over HTTPS](#publishing-over-https) |
-| `DUMPS_HTTPS_HEADERS_FILE` | empty | Path to a file with one HTTP header per line (for example the Cloudflare Access service token pair), sent with every https publish. Must be a regular file with mode `0600`. Required with `https`. The value is a path: the secrets never go in the config, in the arguments or in the output of `dumps config` |
+| `DUMPS_HTTPS_HEADERS_FILE` | empty | Path to a file with one HTTP header per line (for example the Cloudflare Access service token pair), sent with every https publish and, when set, with every HTTP request of `dumps verify`. Must be a regular file with mode `0600`. Required with `https`. The value is a path: the secrets never go in the config, in the arguments or in the output of `dumps config` |
 | `DUMPS_PUBLISH` | `off` | `on` adds `--publish` to the `dumpsd serve` command written by `install-dumpsd` and run by `serve-local`, so a service reinstall keeps the HTTPS publish endpoint. See [Publishing over HTTPS](#publishing-over-https). `install-dumpsd` and `rollback-dumpsd` read the value of the destination in use (`--to`): installing with `off` rewrites the unit without `--publish` and the endpoint answers `404` (the CLI warns when the installed unit still has the flag and prints `publish: on|off` at the end), `on` with `DUMPS_ADMIN_ORIGIN` on the same origin as `DUMPS_URL` is refused before anything is replaced, and `rollback-dumpsd` refuses to go back to a binary without `publish-https` while the unit has `--publish`. `serve-local` with `on` exposes the publish endpoint without a login on loopback (the CLI warns), and `DUMPS_SERVICE=none` ignores it |
 | `DUMPS_MACHINE` | `hostname -s` | Name recorded in the manifest and shown in the listing |
 | `DUMPS_CHROME` | auto-detect | Path to the Chrome or Chromium binary used for thumbnails |
@@ -172,7 +172,7 @@ Limits:
 
 ### Verify an instance
 
-`dumps verify [--to <name>]` is a gate for a promotion script. It runs four checks against the destination and prints one line per check, `ok` on stdout and `falhou` on stderr:
+`dumps verify [--to <name>]` is a gate for a promotion script. It runs four checks against the destination and prints one line per check: `ok` on stdout, and `falhou` or `inconclusiva` on stderr. `inconclusiva` means the HTTP check could not run because the origin is protected (see below); it is not a failed dump:
 
 | Check | Passes when |
 |-------|-------------|
@@ -181,13 +181,26 @@ Limits:
 | `manifesto` | `$DUMPS_URL/manifest.webmanifest` answers 200 with `application/manifest+json` and a JSON object body |
 | `barra` | `$DUMPS_URL/_/dumps-bar.js` has the same content as the bar this CLI builds from `web/dumps-bar.js` (plus the GA4 snippet when `DUMPS_GA_ID` is set), compared by the same 10-character hash that becomes `?v=` |
 
-It exits 0 when all pass, 3 when the server could not be reached over ssh, and 4 when any other check fails, after running every check. A problem in the local setup (no `curl` or `jq`, an invalid `DUMPS_GA_ID`) exits 1 before any check runs.
+It runs every check, then exits:
+
+| Exit | Meaning |
+|------|---------|
+| 0 | all four checks passed |
+| 3 | the server could not be reached over ssh. It wins over 4 and 6, even when an HTTP check also failed |
+| 4 | at least one check failed, including a protected origin that refused a configured credential. It wins over 6 |
+| 6 | no check failed, but one or more HTTP checks were `inconclusiva`: the instance was NOT fully checked and is not approved. A promotion script records this as `partial` |
+
+A problem in the local setup (no `curl` or `jq`, an invalid `DUMPS_GA_ID`, a credential file with the wrong mode or format) exits 1 before any check runs.
+
+Behind Cloudflare Access, a VPN or `DUMPS_AUTH=jwt`, the origin can answer `home`, `manifesto` and `barra` with a login redirect or 401 or 403. `verify` recognises that with a heuristic, not a proof: a 3xx whose `Location` points to a different host than `DUMPS_URL`, a 401, or a 403 that carries a `WWW-Authenticate` or a `cf-access-*` response header. A relative or same-host redirect (for example http to https on the same host), a 3xx without `Location` and a plain 403 are real failures (exit 4). Without a credential configured, a recognised answer is reported as `inconclusiva` (exit 6, "the origin seems protected by login (heuristic): it could not be verified over HTTP") instead of a failure: the `versão` check over ssh still counts, and the HTTP checks did not run. To run them, set `DUMPS_HTTPS_HEADERS_FILE` (environment or config) to the same kind of file the https transport uses: a regular file with mode `0600` and one `Name: value` header per line. In `verify` the file is read only on the ssh transport, because `verify` refuses `DUMPS_TRANSPORT=https` (exit 1). For a destination that is https-only, `verify` does not run: check the instance through an ssh destination of the same instance. `verify` sends the file with every HTTP request, prints one line `credencial: enviada para <host> (arquivo <path>)` before the requests (with `(difere do host do admin)` appended when the host differs from the one of `DUMPS_ADMIN_ORIGIN`), never prints its content and never takes it from the arguments. It is only sent to `https://` or to `http://localhost` and `http://127.0.0.1`, to the host of `DUMPS_URL`. That host can differ from `DUMPS_ADMIN_ORIGIN`, for which the credential was made, so use only destinations whose config you trust, as with `publish`. With a credential configured, a recognised answer is a real failure (exit 4), because the credential may be wrong or expired.
 
 Limits:
 
-- The HTTP checks run from the machine that runs the CLI, with no credentials and no redirects. A destination behind a login (Access, Tailscale, SSO) answers a redirect or 401/403 there and fails `home`, `manifesto` and `barra`.
+- The HTTP checks run from the machine that runs the CLI, never follow redirects and send a credential only when `DUMPS_HTTPS_HEADERS_FILE` is set. Without one, a destination behind a login (Access, Tailscale, SSO, `jwt`) leaves `home`, `manifesto` and `barra` `inconclusiva` and the exit is 6, not 0.
+- The HTTP checks of `verify` run `curl -q`, so your `~/.curlrc` (a `cacert` for a corporate CA, a `proxy`) does not apply to them. Behind such a proxy or CA they can fail with no response (`000`) on a healthy instance.
 - The bar is only written on a publish. On a new instance, or after `install-dumpsd` with a new bar, `barra` fails (404 or a different hash) until the next `dumps publish`. Dump pages published earlier keep their old `?v=`: they are not inspected, so they never fail the check.
-- `versão` reads the installed binary, not the running process: a service that was not restarted still passes it, because nothing exposes the version the running process serves. The HTTP checks are what show the service is up.
+- `versão` reads the installed binary, not the running process: a service that was not restarted still passes it, because nothing exposes the version the running process serves. `home`, `manifesto` and `barra` show that something answers at `$DUMPS_URL` with the expected content, not that `dumpsd` itself is running: a web server in front can serve those files with the service stopped.
+- When the repo has no version to compare (a checkout with no git history for `server/`, such as a tarball), `versão` passes with a note that nothing was compared: it then only proves that a `bin/dumpsd` that answers `version` is installed.
 - With a dirty `server/`, the version is `<hash of the last commit in server/>-dirty.<checksum of the dirty content>`, so `versão` passes only when the installed binary was built from the same dirty content.
 
 ## Destinations

@@ -135,9 +135,9 @@ dumps verify --to <destination>
 dumps rm promotion-check --to <destination>
 ```
 
-Result: `passed` when the second `verify` exits 0 and the browser check works. Exit 3 means the host could not be reached over ssh, and 4 means a check failed.
+Result: `passed` when the second `verify` exits 0 and the browser check works. Exit 3 means the host could not be reached over ssh, 4 means a check failed, and 6 means `home`, `manifesto` or `barra` could not run because the origin is protected: record `partial` with the exit code, then set `DUMPS_HTTPS_HEADERS_FILE` and run again, or do those checks in the browser and say so. Exit 6 comes from a heuristic (a login redirect to another host, a 401, or a 403 with a gate header), and `verify` reads the credential file only on the ssh transport: for an https-only destination it does not run, so verify through an ssh destination of the same instance.
 
-`verify` has limits. The `versão` check reads the installed binary, not the process that answers over HTTP, so a service that was not restarted still passes it. The HTTP checks run from your machine without credentials, so a destination behind a login fails them. See [Verify an instance](configuration.md#verify-an-instance).
+`verify` has limits. The `versão` check reads the installed binary, not the process that answers over HTTP, so a service that was not restarted still passes it. The HTTP checks run from your machine and send a credential only when `DUMPS_HTTPS_HEADERS_FILE` is set, so a destination behind a login leaves them inconclusive (exit 6). `verify` never prints that credential. A repo with no version to compare still passes `versão`, without comparing anything. See [Verify an instance](configuration.md#verify-an-instance).
 
 ## The owner's ok for the phone
 
@@ -250,6 +250,7 @@ To verify a rollback, check out the tag of the version you went back to and run 
 | 1 | Usage or local setup problem |
 | 3 | The host could not be reached over ssh |
 | 4 | A remote step or a `verify` check failed |
+| 6 | `verify` only: nothing failed, but an HTTP check was inconclusive because the origin is protected and no credential is configured. Record `partial`, not `passed` |
 | 5 | `install-dumpsd` or `rollback-dumpsd` swapped the binary, but its final `version` failed. Inspect `bin/dumpsd` and the service; after `install-dumpsd`, `dumps rollback-dumpsd` goes back |
 
 The full table is in [architecture.md](architecture.md#cli-exit-codes).

@@ -115,7 +115,7 @@ The script opens with `set -euo pipefail` and does **not** use `set -E`.
 
 ## Check 6: exit codes and messages
 
-The contract declared in the script's `usage`: `0 ok, 1 usage or validation, 2 blocked path, 3 server unreachable, 4 remote failure`. The full table is in `docs/architecture.md` (`cli-exit-codes`). The `5` and `6` of `dumpsd apply` are **server** codes that `dumpsd_apply` translates (5 becomes an `echo` on stdout with exit 0, today without the `aviso:` prefix; 6 becomes `die 1`). The missing prefix on the 5 case is a divergence from the message convention below, a **NOTE** and not a rule of the code.
+The contract declared in the script's `usage`: `0 ok, 1 usage or validation, 2 blocked path, 3 server unreachable, 4 remote failure`, plus `5` (binary swapped, final version failed) and `6` (`verify` only: HTTP check inconclusive because the origin is protected; precedence 3, then 4, then 6). The full table is in `docs/architecture.md` (`cli-exit-codes`). The `5` and `6` of `dumpsd apply` are **server** codes that `dumpsd_apply` translates (5 becomes an `echo` on stdout with exit 0, today without the `aviso:` prefix; 6 becomes `die 1`). The missing prefix on the 5 case is a divergence from the message convention below, a **NOTE** and not a rule of the code.
 
 ```bash
 grep -nE 'die [0-9]+|exit [0-9]+|rc -ne|rc -eq|\$rc' <CHECKOUT>/cli/dumps
