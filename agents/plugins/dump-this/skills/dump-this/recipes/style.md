@@ -37,6 +37,8 @@ Never execute, import or copy code from a pack. The public schema is in
 
 - A centered hero with a purple to blue gradient, followed by three identical cards.
 - Emoji as icons or bullets. Stock rounded cards with drop shadows on everything.
+- Unicode arrows, check marks or symbols as design elements or large glyphs: phones paint
+  them as color emoji that ignore color and font-size. Draw them as inline SVG with `currentColor`.
 - Every section the same width, the same padding, the same card. Rhythm comes from contrast.
 - Gray text on gray. Lorem ipsum. "Welcome to". Titles that name a topic instead of saying
   something ("Overview", "Results").

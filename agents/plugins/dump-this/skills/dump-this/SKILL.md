@@ -91,11 +91,12 @@ destination is available, keep the HTML in the approved workspace and ask where 
 allows delivery.
 Never the default-artifact look (centered gradient hero plus three cards, emoji icons, shadows on
 everything, topic-only titles). Never use a Unicode arrow, check mark or symbol as a design
-element or oversized decorative glyph: iOS and Android paint them as colour emoji that ignore
-color and font-size. Draw them as inline SVG with `currentColor`, or append U+FE0E to small inline
-uses. At the default bold level: a display font with character,
-oversized type, asymmetric editorial layout, a confident palette and one signature element made
-from the content. End with a one-line colophon naming the level and the concept.
+element or oversized decorative glyph: iOS and Android paint them as color emoji that ignore
+color and font-size. Draw them as inline SVG with `currentColor`. For small inline uses,
+appending U+FE0E asks for text presentation, but it is best effort and does not cover every
+character or font. At the default bold level: a display font with character, oversized type,
+asymmetric editorial layout, a confident palette and one signature element made from the content.
+End with a one-line colophon naming the level and the concept.
 
 ## 5. Build it
 

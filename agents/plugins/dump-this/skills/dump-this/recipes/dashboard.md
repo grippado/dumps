@@ -3,8 +3,8 @@
 Use when numbers are the point: metrics, KPIs, usage, costs, results.
 
 1. **KPI row first.** 3 to 6 tiles: the value large, a label, the comparison (vs previous
-   period, vs target) with direction and color that does not rely on color alone (arrow or
-   sign).
+   period, vs target) with direction and color that does not rely on color alone (an inline
+   SVG arrow with `currentColor`, or a plus or minus sign).
 2. **Choose the chart by the question.** Trend over time: line. Comparing categories: horizontal
    bar sorted by value. Part of a whole with few parts: stacked bar, not a pie. Distribution:
    histogram. Two variables: scatter. Never 3D, never dual axes.
