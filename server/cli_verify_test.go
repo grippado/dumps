@@ -29,6 +29,8 @@ type verifyEnv struct {
 	hits     int
 	gate     int
 	noLoc    bool
+	loc      string
+	authHdr  string
 	openPath string
 	homeCode int
 	barCode  int
@@ -70,11 +72,17 @@ func (e *verifyEnv) handle(w http.ResponseWriter, r *http.Request) {
 	e.mu.Lock()
 	e.hits++
 	e.seen[got]++
-	gate, noLoc, openPath, homeCode, barCode, bar := e.gate, e.noLoc, e.openPath, e.homeCode, e.barCode, e.bar
+	gate, noLoc, loc, authHdr, openPath, homeCode, barCode, bar := e.gate, e.noLoc, e.loc, e.authHdr, e.openPath, e.homeCode, e.barCode, e.bar
 	e.mu.Unlock()
 	if gate != 0 && got != fakeCredential && r.URL.Path != openPath {
 		if gate/100 == 3 && !noLoc {
-			w.Header().Set("Location", "https://login.invalid/auth")
+			if loc == "" {
+				loc = "https://login.invalid/auth"
+			}
+			w.Header().Set("Location", loc)
+		}
+		if authHdr != "" {
+			w.Header().Set(authHdr, "x")
 		}
 		w.WriteHeader(gate)
 		return
@@ -116,6 +124,24 @@ func (e *verifyEnv) seenCount(v string) int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.seen[v]
+}
+
+func (e *verifyEnv) withVersion() {
+	e.t.Helper()
+	repo := filepath.Dir(filepath.Dir(e.cli))
+	os.MkdirAll(filepath.Join(repo, "server"), 0o755)
+	os.WriteFile(filepath.Join(repo, "server", "x.go"), []byte("package x\n"), 0o644)
+	for _, args := range [][]string{{"init", "-q"}, {"add", "server"}, {"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x"}} {
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			e.t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	h, err := exec.Command("git", "-C", repo, "log", "-1", "--format=%h", "--", "server").Output()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(e.root, "bin", "dumpsd"), []byte("#!/bin/sh\necho "+strings.TrimSpace(string(h))+"\n"), 0o755)
 }
 
 func (e *verifyEnv) writeCreds(body string, mode os.FileMode) {
@@ -161,10 +187,37 @@ func TestCLIVerifyOpenInstancePasses(t *testing.T) {
 	}
 }
 
+func TestCLIVerifyFinalLineDependsOnVersion(t *testing.T) {
+	e := newVerifyEnv(t)
+	out, code := e.run(nil, "verify")
+	if code != 0 || !strings.Contains(out, "NÃO foi comparada") || strings.Contains(out, "versão esperada") {
+		t.Fatalf("sem versão no repo: %d\n%s", code, out)
+	}
+	e.withVersion()
+	out, code = e.run(nil, "verify")
+	if code != 0 || !strings.Contains(out, "binário instalado na versão esperada") || strings.Contains(out, "NÃO foi comparada") {
+		t.Fatalf("com versão no repo: %d\n%s", code, out)
+	}
+}
+
+func TestCLIVerifyIgnoresUserCurlrc(t *testing.T) {
+	e := newVerifyEnv(t)
+	os.WriteFile(filepath.Join(e.home, ".curlrc"), []byte("proxy = \"http://127.0.0.1:9\"\n"), 0o644)
+	out, code := e.run(nil, "verify")
+	if code != 0 || e.hitCount() != 3 {
+		t.Fatalf("o .curlrc do usuário não deve valer no verify: %d hits=%d\n%s", code, e.hitCount(), out)
+	}
+}
+
 func TestCLIVerifyProtectedWithoutCredentialIsInconclusive(t *testing.T) {
 	for _, gate := range []int{301, 302, 303, 307, 308, 401, 403} {
 		e := newVerifyEnv(t)
-		e.set(func() { e.gate = gate })
+		e.set(func() {
+			e.gate = gate
+			if gate == 403 {
+				e.authHdr = "WWW-Authenticate"
+			}
+		})
 		out, code := e.run(nil, "verify")
 		if code != 6 {
 			t.Fatalf("%d: saída %d, esperava 6:\n%s", gate, code, out)
@@ -179,11 +232,40 @@ func TestCLIVerifyProtectedWithoutCredentialIsInconclusive(t *testing.T) {
 			t.Fatalf("%d: a saída imprimiu o Location:\n%s", gate, out)
 		}
 	}
+	for name, mut := range map[string]func(e *verifyEnv){
+		"302 sem Location":         func(e *verifyEnv) { e.gate, e.noLoc = 302, true },
+		"302 relativo":             func(e *verifyEnv) { e.gate, e.loc = 302, "/login" },
+		"302 para o mesmo host":    func(e *verifyEnv) { e.gate, e.loc = 302, e.srv.URL+"/login" },
+		"302 mesmo host em https":  func(e *verifyEnv) { e.gate, e.loc = 302, "https://"+strings.TrimPrefix(e.srv.URL, "http://")+"/login" },
+		"403 sem sinal de portão":  func(e *verifyEnv) { e.gate = 403 },
+		"403 com cabeçalho alheio": func(e *verifyEnv) { e.gate, e.authHdr = 403, "X-Other" },
+	} {
+		e := newVerifyEnv(t)
+		e.set(func() { mut(e) })
+		out, code := e.run(nil, "verify")
+		if code != 4 || strings.Contains(out, "inconclusiva") || e.count("falhou  ", out) != 3 {
+			t.Fatalf("%s é falha real: %d\n%s", name, code, out)
+		}
+	}
+	for _, hdr := range []string{"cf-access-authenticated-user-email", "Cf-Access-Jwt-Assertion"} {
+		e := newVerifyEnv(t)
+		e.set(func() { e.gate, e.authHdr = 403, hdr })
+		out, code := e.run(nil, "verify")
+		if code != 6 || e.count("inconclusiva  ", out) != 3 {
+			t.Fatalf("403 com %s: %d\n%s", hdr, code, out)
+		}
+	}
 	e := newVerifyEnv(t)
-	e.set(func() { e.gate, e.noLoc = 302, true })
+	e.set(func() { e.gate, e.loc = 301, "https://"+strings.TrimPrefix(e.srv.URL, "http://")+"/" })
 	out, code := e.run(nil, "verify")
-	if code != 4 || strings.Contains(out, "inconclusiva") {
-		t.Fatalf("302 sem Location não é origem protegida: %d\n%s", code, out)
+	if code != 4 || e.count("corrija DUMPS_URL para https", out) != 3 || strings.Contains(out, "inconclusiva") || strings.Contains(out, "Defina DUMPS_HTTPS_HEADERS_FILE") {
+		t.Fatalf("301 para https no mesmo host: %d\n%s", code, out)
+	}
+	e = newVerifyEnv(t)
+	e.set(func() { e.gate, e.loc = 301, "https://example.invalid/" })
+	out, code = e.run([]string{"DUMPS_URL=" + strings.Replace(e.srv.URL, "127.0.0.1", "localhost", 1)}, "verify")
+	if code != 6 || !strings.Contains(out, "heurística") || !strings.Contains(out, "DUMPS_HTTPS_HEADERS_FILE") {
+		t.Fatalf("origem em loopback http com redirect para outro host: %d\n%s", code, out)
 	}
 }
 
@@ -197,10 +279,20 @@ func TestCLIVerifyWithCredential(t *testing.T) {
 		t.Fatalf("credencial certa pelo ambiente: %d\n%s", code, out)
 	}
 	if e.seenCount(fakeCredential) != 3 {
-		t.Fatalf("a credencial deveria ir nas 3 requisições HTTP, foi em %d (%v)", e.seen[fakeCredential], e.seen)
+		t.Fatalf("a credencial deveria ir nas 3 requisições HTTP, foi em %d", e.seenCount(fakeCredential))
 	}
 	if strings.Contains(out, fakeCredential) {
 		t.Fatalf("a credencial apareceu na saída:\n%s", out)
+	}
+	if want := "credencial: enviada para " + strings.TrimPrefix(e.srv.URL, "http://") + " (arquivo " + e.creds + ")"; !strings.Contains(out, want) {
+		t.Fatalf("faltou a linha %q:\n%s", want, out)
+	}
+	if strings.Index(out, "credencial: enviada") > strings.Index(out, "ok      home") {
+		t.Fatalf("a linha da credencial deve vir antes das requisições:\n%s", out)
+	}
+	open := newVerifyEnv(t)
+	if out, _ := open.run(nil, "verify"); strings.Contains(out, "credencial: enviada") {
+		t.Fatalf("sem credencial configurada não deve haver a linha:\n%s", out)
 	}
 
 	conf := filepath.Join(e.home, "conf")
@@ -243,6 +335,13 @@ func TestCLIVerifyCredentialFileGuards(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "linha 1") || strings.Contains(out, fakeCredential) || e.hitCount() != 0 {
 		t.Fatalf("linha inválida: %d hits=%d\n%s", code, e.hitCount(), out)
 	}
+	missing := filepath.Join(e.home, "absent")
+	if out, code := e.run([]string{"DUMPS_HTTPS_HEADERS_FILE=" + missing}, "verify"); code != 1 || !strings.Contains(out, "não é um arquivo") || e.hitCount() != 0 {
+		t.Fatalf("arquivo inexistente: %d\n%s", code, out)
+	}
+	if out, code := e.run([]string{"DUMPS_HTTPS_HEADERS_FILE=" + e.home}, "verify"); code != 1 || !strings.Contains(out, "não é um arquivo") || e.hitCount() != 0 {
+		t.Fatalf("diretório no lugar do arquivo: %d\n%s", code, out)
+	}
 	e.writeCreds("X-Test-Cred: "+fakeCredential+"\n", 0o600)
 	out, code = e.run([]string{"DUMPS_HTTPS_HEADERS_FILE=" + e.creds, "DUMPS_URL=http://192.0.2.1:9"}, "verify")
 	if code != 1 || !strings.Contains(out, "só é enviada para https") || strings.Contains(out, fakeCredential) {
@@ -258,6 +357,12 @@ func TestCLIVerifyExitPrecedence(t *testing.T) {
 		t.Fatalf("ssh perdido deve vencer: %d\n%s", code, out)
 	}
 
+	e = newVerifyEnv(t)
+	e.set(func() { e.gate, e.openPath, e.homeCode = 302, "/", 500 })
+	out, code = e.run([]string{"SSH_FAKE_RC=255", "DUMPS_HOST=fakehost"}, "verify")
+	if code != 3 || e.count("falhou  home", out) != 1 {
+		t.Fatalf("ssh perdido deve vencer também a falha HTTP real: %d\n%s", code, out)
+	}
 	e = newVerifyEnv(t)
 	e.set(func() { e.gate, e.openPath, e.homeCode = 302, "/", 500 })
 	out, code = e.run(nil, "verify")
@@ -335,5 +440,20 @@ func TestCLIVerifyHintsCarryDestination(t *testing.T) {
 	out, code = e.run([]string{"SSH_FAKE_RC=1", "SSH_FAKE_ERR=Permission denied (publickey)", "DUMPS_HOST=fakehost"}, "verify")
 	if code != 4 || !strings.Contains(out, "Permission denied (publickey)") || !strings.Contains(out, "install-dumpsd") {
 		t.Fatalf("erro do ssh deve aparecer: %d\n%s", code, out)
+	}
+}
+
+func TestCLIVerifySanitizesSSHError(t *testing.T) {
+	e := newVerifyEnv(t)
+	noisy := "\x1b[31mdenied\x1b[0m " + strings.Repeat("x", 400)
+	out, code := e.run([]string{"SSH_FAKE_RC=1", "SSH_FAKE_ERR=" + noisy, "DUMPS_HOST=fakehost"}, "verify")
+	if code != 4 || !strings.Contains(out, "denied") || strings.ContainsRune(out, 0x1b) {
+		t.Fatalf("erro do ssh sem sanitizar: %d\n%q", code, out)
+	}
+	if strings.Contains(out, strings.Repeat("x", 300)) {
+		t.Fatalf("o erro do ssh passou do limite de 300 bytes:\n%s", out)
+	}
+	if !strings.Contains(out, strings.Repeat("x", 250)) {
+		t.Fatalf("controle: o erro do ssh deveria aparecer truncado:\n%s", out)
 	}
 }

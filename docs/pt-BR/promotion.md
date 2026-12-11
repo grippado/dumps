@@ -135,7 +135,7 @@ dumps verify --to <destino>
 dumps rm promotion-check --to <destino>
 ```
 
-Resultado: `passou` quando o segundo `verify` sai com 0 e a checagem no navegador funciona. Saída 3 significa que o host não foi alcançado por ssh, 4 que uma checagem falhou, e 6 que `home`, `manifesto` ou `barra` não puderam rodar porque a origem é protegida: registre `parcial` com o código de saída, depois defina `DUMPS_HTTPS_HEADERS_FILE` e rode de novo, ou faça essas checagens no navegador e diga isso.
+Resultado: `passou` quando o segundo `verify` sai com 0 e a checagem no navegador funciona. Saída 3 significa que o host não foi alcançado por ssh, 4 que uma checagem falhou, e 6 que `home`, `manifesto` ou `barra` não puderam rodar porque a origem é protegida: registre `parcial` com o código de saída, depois defina `DUMPS_HTTPS_HEADERS_FILE` e rode de novo, ou faça essas checagens no navegador e diga isso. A saída 6 vem de uma heurística (redirecionamento de login para outro host, 401, ou 403 com cabeçalho de portão), e o `verify` só lê o arquivo de credencial no transporte ssh: num destino só https ele não roda, então confira por um destino ssh da mesma instância.
 
 O `verify` tem limites. A checagem `versão` lê o binário instalado, não o processo que responde por HTTP, então um serviço que não foi reiniciado ainda passa nela. As checagens HTTP rodam da sua máquina e só enviam credencial quando `DUMPS_HTTPS_HEADERS_FILE` está definido, então um destino atrás de login as deixa inconclusivas (saída 6). O `verify` nunca imprime essa credencial. Um repositório sem versão para comparar ainda passa em `versão`, sem comparar nada. Veja [Verificar uma instância](configuration.md#verificar-uma-instância).
 
