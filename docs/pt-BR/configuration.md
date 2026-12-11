@@ -44,10 +44,13 @@ cli/dumps config
 | `DUMPS_LISTEN` | `127.0.0.1:8090` | Endereço do `dumpsd serve`. Precisa ser loopback (o CLI nunca passa `--listen-any`). No `serve-local` é o listener dos dumps |
 | `DUMPS_ADMIN_LISTEN` | `127.0.0.1:8091` | Listener do admin no `dumps serve-local`. Precisa ser loopback e numa porta diferente de `DUMPS_LISTEN`. Não é usado por serviço |
 | `DUMPS_ADMIN_ORIGIN` | vazio | Origem exata da página do admin (por exemplo `https://admin.example.com`). Obrigatória para instalar um serviço, e é a URL e o `Origin` do publish por https. O `serve-local` usa `http://localhost:<porta de DUMPS_ADMIN_LISTEN>` quando está vazia |
-| `DUMPS_AUTH` | `access` | Modo de login do serviço instalado: `access` ou `tailscale`. Veja [auth.md](auth.md). `none` é recusado para serviço, e o `serve-local` sempre usa `none` por conta própria |
+| `DUMPS_AUTH` | `access` | Modo de login do serviço instalado: `access`, `tailscale` ou `jwt`. Veja [auth.md](auth.md). `none` é recusado para serviço, e o `serve-local` sempre usa `none` por conta própria |
 | `DUMPS_ACCESS_TEAM` | vazio | Domínio do time no Cloudflare (por exemplo `seutime.cloudflareaccess.com`). Obrigatório com `access` |
 | `DUMPS_ACCESS_AUD` | vazio | Tag Application Audience (AUD) do app do admin no Access. Obrigatória com `access` |
 | `DUMPS_TAILSCALE_ALLOW` | vazio | Logins permitidos com `tailscale`, separados por espaço. Vazio aceita qualquer login do tailnet |
+| `DUMPS_JWT_ISSUER`, `DUMPS_JWT_AUDIENCE`, `DUMPS_JWT_JWKS_URL`, `DUMPS_HD` | vazio | Obrigatórias com `jwt`: `iss`, `aud`, a URL `https://` do JWKS e o domínio do Google Workspace |
+| `DUMPS_JWT_HEADER`, `DUMPS_JWT_ALG`, `DUMPS_JWT_GROUPS_CLAIM` | vazio | Opcionais com `jwt`. Vazio vale o padrão do `dumpsd` (`Authorization`, `RS256`, `groups`) |
+| `DUMPS_ROLE_PUBLISHER`, `DUMPS_ROLE_ADMIN`, `DUMPS_JWT_ALLOW` | vazio | E-mails ou `@grupo` separados por espaço, para `jwt`, uma flag `--role-publisher`, `--role-admin` ou `--allow` por item. Veja [auth.md](auth.md) |
 | `DUMPS_GA_ID` | vazio | ID de medição do GA4 (`G-XXXXXXX`). Vazio desliga. Qualquer outro valor é recusado. Começa com consentimento negado e mostra um banner de aceite (ver security.md) |
 | `DUMPS_TRANSPORT` | `ssh` | `ssh` (também o modo local) ou `https`. Com `https`, o `publish` envia o pacote para `DUMPS_ADMIN_ORIGIN` em vez de usar ssh. Veja [Publicar por HTTPS](#publicar-por-https) |
 | `DUMPS_HTTPS_HEADERS_FILE` | vazio | Caminho de um arquivo com um cabeçalho HTTP por linha (por exemplo o par do service token do Cloudflare Access), enviado em todo publish por https. Precisa ser arquivo comum com modo `0600`. Obrigatório com `https`. O valor é um caminho: os segredos nunca vão na config, nos argumentos nem na saída do `dumps config` |
@@ -55,7 +58,7 @@ cli/dumps config
 | `DUMPS_MACHINE` | `hostname -s` | Nome gravado no manifest e mostrado na listagem |
 | `DUMPS_CHROME` | detecção automática | Caminho do Chrome ou Chromium usado nas miniaturas |
 
-Os valores que vão para o serviço (a raiz resolvida, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD` e cada login de `DUMPS_TAILSCALE_ALLOW`) só podem ter letras, números e `: / . _ @ -`. Espaços, aspas e qualquer outro caractere fazem o `install-dumpsd` parar.
+Os valores que vão para o serviço (a raiz resolvida, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD`, cada login de `DUMPS_TAILSCALE_ALLOW` e toda chave de `jwt` acima) só podem ter letras, números e `: / . _ @ -`. Espaços, aspas e qualquer outro caractere fazem o `install-dumpsd` parar.
 
 ### Publicar por HTTPS
 
@@ -123,8 +126,8 @@ dumps dest list | add <nome> ... | rm <nome>
 | `rm` | Apaga o conteúdo, o manifest e a miniatura |
 | `regen` | Refaz a home e a listagem a partir dos manifests |
 | `pull` | Traz para o dumps local os dumps que existem só num destino remoto, mantendo id, título e estado (arquivado ou não). Veja [Pull](#pull) |
-| `install-dumpsd` | Roda os testes de Go, compila o `dumpsd` para o alvo, instala em `$DUMPS_ROOT/bin/dumpsd` (o anterior fica se o novo não rodar), guarda uma cópia do binário substituído como `$DUMPS_ROOT/bin/dumpsd.<versão>` (só a última), envia o `DUMPS_SITE` se houver e instala ou atualiza o serviço |
-| `rollback-dumpsd` | Volta à cópia guardada pelo `install-dumpsd` e reinicia o serviço (com `DUMPS_SERVICE=none` não há o que reiniciar). Só reinicia: não reescreve a unit nem o plist. O binário substituído é guardado do mesmo jeito, então rodar de novo avança. Termina com saída 4 se ainda não há cópia ou se há mais de uma `bin/dumpsd.*` (deixe só a que quer restaurar), e com saída 5 se o binário foi trocado mas o `version` final falhou. Imprime a versão ativa no fim. |
+| `install-dumpsd` | Roda os testes de Go, compila o `dumpsd` para o alvo, instala em `$DUMPS_ROOT/bin/dumpsd` (o anterior fica se o novo não rodar), guarda uma cópia do binário substituído como `$DUMPS_ROOT/bin/dumpsd.<versão>` (só a última), envia o `DUMPS_SITE` se houver e instala ou atualiza o serviço. Com `DUMPS_AUTH=jwt` e serviço, termina com saída 4 antes de trocar se o binário novo não tiver `auth-jwt` |
+| `rollback-dumpsd` | Volta à cópia guardada pelo `install-dumpsd` e reinicia o serviço (com `DUMPS_SERVICE=none` não há o que reiniciar). Só reinicia: não reescreve a unit nem o plist. O binário substituído é guardado do mesmo jeito, então rodar de novo avança. Recusa (saída 4) voltar a um binário sem `auth-jwt` enquanto a unit instalada usar `--auth jwt`. Termina com saída 4 se ainda não há cópia ou se há mais de uma `bin/dumpsd.*` (deixe só a que quer restaurar), e com saída 5 se o binário foi trocado mas o `version` final falhou. Imprime a versão ativa no fim. |
 | `serve-local` | Serve os dumps em `DUMPS_LISTEN` e o admin em `DUMPS_ADMIN_LISTEN`. Só com `DUMPS_HOST=local`. Veja [local.md](local.md) |
 | `config` | Mostra a configuração efetiva: arquivo de config, host, raiz, URLs, serviço, alvo, auth, listeners, origem do admin, site, caminhos bloqueados, autores, máquina e GA |
 | `verify` | Confere uma instância no ar e sai com código diferente de zero se alguma checagem falhar. Veja [Verificar uma instância](#verificar-uma-instância) |

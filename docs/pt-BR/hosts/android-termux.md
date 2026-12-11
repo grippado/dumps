@@ -53,7 +53,7 @@ DUMPS_ACCESS_AUD=<tag AUD>
 
 A raiz padrão é a home do Termux, então os dumps ficam em `~/dumps`. Para fixá-la, defina `DUMPS_ROOT=/data/data/com.termux/files/home`.
 
-Para um serviço, `DUMPS_AUTH` é `access` ou `tailscale`. `none` é recusado. Os valores que vão para o serviço só podem ter letras, números e `: / . _ @ -`.
+Para um serviço, `DUMPS_AUTH` é `access`, `tailscale` ou `jwt`. `none` é recusado. Os valores que vão para o serviço só podem ter letras, números e `: / . _ @ -`.
 
 `DUMPS_TARGET=linux/arm64` gera um binário estático (`CGO_ENABLED=0`) que roda no Termux. Dentro do Termux não existem `/etc/resolv.conf` nem CAs nos lugares usuais, então, para buscar as chaves do Cloudflare Access, o `dumpsd` lê:
 

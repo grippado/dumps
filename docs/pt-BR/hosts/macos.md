@@ -33,7 +33,7 @@ DUMPS_ACCESS_AUD=<tag AUD>
 
 `DUMPS_TARGET` é `darwin/arm64` para Apple Silicon ou `darwin/amd64` para Intel. `meu-mac` é um alias de ssh em `~/.ssh/config`. Sem `DUMPS_ROOT`, a raiz é a home do usuário ssh.
 
-Para um serviço, `DUMPS_AUTH` é `access` ou `tailscale`. `none` é recusado. Os valores que vão para o serviço só podem ter letras, números e `: / . _ @ -`. Veja [../auth.md](../auth.md).
+Para um serviço, `DUMPS_AUTH` é `access`, `tailscale` ou `jwt`. `none` é recusado. Os valores que vão para o serviço só podem ter letras, números e `: / . _ @ -`. Veja [../auth.md](../auth.md).
 
 Se a máquina de onde você publica e o servidor forem o mesmo Mac, use o [modo local](../local.md).
 

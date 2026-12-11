@@ -33,7 +33,7 @@ DUMPS_ACCESS_AUD=<AUD tag>
 
 `DUMPS_TARGET` is `darwin/arm64` for Apple Silicon or `darwin/amd64` for Intel. `my-mac` is an ssh alias in `~/.ssh/config`. With no `DUMPS_ROOT`, the root is the ssh home directory.
 
-For a service, `DUMPS_AUTH` is `access` or `tailscale`. `none` is refused. Values that go into the service may only contain letters, digits and `: / . _ @ -`. See [../auth.md](../auth.md).
+For a service, `DUMPS_AUTH` is `access`, `tailscale` or `jwt`. `none` is refused. Values that go into the service may only contain letters, digits and `: / . _ @ -`. See [../auth.md](../auth.md).
 
 If the publishing machine and the server are the same Mac, use [local mode](../local.md).
 

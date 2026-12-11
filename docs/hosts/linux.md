@@ -37,7 +37,7 @@ DUMPS_ACCESS_AUD=<AUD tag>
 
 `DUMPS_TARGET` is the server architecture: `linux/arm64` (Raspberry Pi 4 and 5 on a 64-bit OS, most ARM VPS) or `linux/amd64` (x86 VPS and NAS). With no `DUMPS_ROOT`, the root is the ssh home directory, so dumps live in `~/dumps`.
 
-For a service, `DUMPS_AUTH` is `access` or `tailscale`. `none` is refused. Values that go into the service (root, listen address, URL, admin origin, team, AUD and Tailscale logins) may only contain letters, digits and `: / . _ @ -`. For the auth modes and the Access setup, see [../auth.md](../auth.md) and [../exposure/cloudflare.md](../exposure/cloudflare.md).
+For a service, `DUMPS_AUTH` is `access`, `tailscale` or `jwt`. `none` is refused. Values that go into the service (root, listen address, URL, admin origin, team, AUD and Tailscale logins) may only contain letters, digits and `: / . _ @ -`. For the auth modes and the Access setup, see [../auth.md](../auth.md) and [../exposure/cloudflare.md](../exposure/cloudflare.md).
 
 ## 4. Install dumpsd and the service
 

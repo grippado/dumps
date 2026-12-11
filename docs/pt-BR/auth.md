@@ -4,7 +4,7 @@ Os dumps publicados são estáticos e não têm login próprio. Uma instalação
 
 A página da listagem é HTML estático. Quem a protege é o login na frente do host do admin (Access, Tailscale), não o `dumpsd`. O host público não tem API. O `dumpsd serve` só escuta em loopback e recusa iniciar em outro endereço.
 
-Para um serviço instalado, `DUMPS_AUTH` é `access` ou `tailscale`. O CLI recusa `DUMPS_AUTH=none` para serviço. O modo `jwt` é iniciado com flags do `dumpsd serve` (veja abaixo).
+Para um serviço instalado, `DUMPS_AUTH` é `access`, `tailscale` ou `jwt`. O CLI recusa `DUMPS_AUTH=none` para serviço.
 
 A checagem de identidade vem primeiro. Uma falha devolve `403 acesso negado`, e o motivo vai para o log.
 
@@ -45,7 +45,24 @@ Este modo confia num header comum. Só é seguro quando o `tailscale serve` é o
 
 ## jwt (token OIDC ou IAP, Google Workspace)
 
-Configuração: só flags do `dumpsd serve`. O CLI ainda não grava este modo num serviço: `DUMPS_AUTH` continua aceitando `access` e `tailscale`, e o `install-dumpsd` recusa qualquer outro valor. Rode o `dumpsd serve --auth jwt` por conta própria (um arquivo de unit, um contêiner). Ele escuta em loopback por padrão; o `--listen-any` é aceito com este modo para um contêiner, veja [container.md](container.md).
+Configuração: `DUMPS_AUTH=jwt` com as chaves abaixo, que o `install-dumpsd` grava no serviço como as flags do `dumpsd serve` da tabela. Você também pode rodar o `dumpsd serve --auth jwt` por conta própria (um arquivo de unit, um contêiner). Ele escuta em loopback por padrão; o `--listen-any` é aceito com este modo para um contêiner, veja [container.md](container.md). O CLI nunca passa `--listen-any` para um serviço que instala.
+
+| Chave | Flag | Obrigatória |
+|-------|------|-------------|
+| `DUMPS_JWT_ISSUER` | `--jwt-issuer` | sim |
+| `DUMPS_JWT_AUDIENCE` | `--jwt-audience` | sim |
+| `DUMPS_JWT_JWKS_URL` | `--jwt-jwks-url` | sim, precisa ser `https://` |
+| `DUMPS_HD` | `--hd` | sim, um domínio sem `@` |
+| `DUMPS_JWT_HEADER` | `--jwt-header` | não, letras, números e `-` |
+| `DUMPS_JWT_ALG` | `--jwt-alg` | não, `RS256` ou `ES256` |
+| `DUMPS_JWT_GROUPS_CLAIM` | `--jwt-groups-claim` | não |
+| `DUMPS_ROLE_PUBLISHER` | `--role-publisher`, uma por item | não |
+| `DUMPS_ROLE_ADMIN` | `--role-admin`, uma por item | não |
+| `DUMPS_JWT_ALLOW` | `--allow`, uma por item | não |
+
+As três últimas são listas separadas por espaço, e cada item precisa ser um e-mail ou `@grupo` (a mesma regra que o `dumpsd` aplica). Uma chave obrigatória ausente, uma URL de JWKS que não seja `https`, um item de lista inválido ou um valor com caractere fora de `A-Z a-z 0-9 : / . _ @ -` faz o `install-dumpsd` terminar com saída 1 antes de trocar qualquer coisa, em vez de deixar um serviço reiniciando em loop. Chave opcional não definida não gera flag, e valem os padrões do `dumpsd`.
+
+Como a unit precisa de um `dumpsd` que conheça o `--auth jwt`, o `install-dumpsd` confere se o binário novo lista `auth-jwt` em `dumpsd capabilities` antes de trocá-lo (saída 4 se não listar), e o `rollback-dumpsd` recusa voltar a um binário sem `auth-jwt` enquanto a unit instalada usar `--auth jwt`.
 
 ```text
 dumpsd serve --base-url <url> --origin <url> --auth jwt \
