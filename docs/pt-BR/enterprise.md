@@ -54,10 +54,10 @@ página. Para material da empresa, aplique SSO corporativo ou VPN diante de toda
 `DUMPS_URL`, incluindo home e todos os artefatos, antes de publicar. Um hostname privado sem rota
 pública também serve quando a organização tem DNS privado e VPN.
 
-O admin tem uma fronteira de acesso separada. `DUMPS_AUTH=access` e `DUMPS_AUTH=tailscale` são os
-modos de identidade que o CLI instala para a API do admin. O `dumpsd serve --auth jwt` também valida
-um token OIDC ou IAP de um domínio do Google Workspace, com papéis de leitor, publicador e admin, mas
-é iniciado com flags do `dumpsd` e não por `DUMPS_AUTH`. `DUMPS_AUTH=none` vale só
+O admin tem uma fronteira de acesso separada. `DUMPS_AUTH=access`, `DUMPS_AUTH=tailscale` e
+`DUMPS_AUTH=jwt` são os modos de identidade que o CLI instala para a API do admin. O `jwt` valida
+um token OIDC ou IAP de um domínio do Google Workspace, com papéis de leitor, publicador e admin, e
+lê a configuração das chaves `DUMPS_JWT_*`, `DUMPS_HD` e `DUMPS_ROLE_*` (veja [auth.md](auth.md)). `DUMPS_AUTH=none` vale só
 para o modo local e não pode ficar atrás de um proxy. O `dumpsd` não valida nativamente outros
 proxies com identidade; nesse caso, mantenha a origem do admin sem exposição e use o CLI por SSH.
 Veja o guia de [autenticação](auth.md), o guia de [Cloudflare](exposure/cloudflare.md) e as

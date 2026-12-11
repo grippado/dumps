@@ -148,6 +148,8 @@ use_destination() {
   blocked="$env_blocked:$base_blocked:$own_blocked"
   unset DUMPS_HOST DUMPS_ROOT DUMPS_URL DUMPS_LIST_URL DUMPS_SITE DUMPS_GA_ID DUMPS_SERVICE DUMPS_TARGET \
     DUMPS_AUTH DUMPS_LISTEN DUMPS_ADMIN_LISTEN DUMPS_ADMIN_ORIGIN DUMPS_ACCESS_TEAM DUMPS_ACCESS_AUD DUMPS_TAILSCALE_ALLOW \
+    DUMPS_JWT_ISSUER DUMPS_JWT_AUDIENCE DUMPS_JWT_JWKS_URL DUMPS_HD DUMPS_JWT_HEADER DUMPS_JWT_ALG DUMPS_JWT_GROUPS_CLAIM \
+    DUMPS_ROLE_PUBLISHER DUMPS_ROLE_ADMIN DUMPS_JWT_ALLOW \
     DUMPS_TRANSPORT DUMPS_HTTPS_HEADERS_FILE DUMPS_PUBLISH
   DUMPS_CONFIG="$file"
   unset DUMPS_BLOCKED_PATHS
@@ -393,7 +395,8 @@ install_dumpsd() {
   if [[ "$SERVICE" != none && "$PUBLISH_FLAG" == off ]] && unit_has_publish; then
     echo "aviso: a unit instalada tem --publish, mas DUMPS_PUBLISH está off${DEST:+ em --to $DEST}; reinstalar vai removê-la e o endpoint HTTPS passará a responder 404" >&2
   fi
-  local out version target rc=0
+  local out version target rc=0 need_jwt=0
+  [[ "$SERVICE" == none || "$AUTH" != jwt ]] || need_jwt=1
   out="$(mktemp -d)"
   version="$(dumpsd_version)"
   [[ -n "$version" ]] || version="dev"
@@ -405,6 +408,9 @@ install_dumpsd() {
   remote "
     chmod 755 bin/.dumpsd.tmp && new=\$(bin/.dumpsd.tmp version) || exit 4
     new=\$(printf %s \"\$new\" | tr -cd 'A-Za-z0-9._-')
+    if [ $need_jwt -eq 1 ]; then
+      bin/.dumpsd.tmp capabilities 2>/dev/null | tr ' ' '\\n' | grep -qx auth-jwt || exit 7
+    fi
     cur=
     if [ -x bin/dumpsd ]; then
       cur=\$(bin/dumpsd version 2>/dev/null | tr -cd 'A-Za-z0-9._-')
@@ -427,6 +433,7 @@ install_dumpsd() {
   if [[ $rc -ne 0 ]]; then
     remote "rm -f bin/.dumpsd.tmp" >/dev/null 2>&1 || true
     [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+    [[ $rc -ne 7 ]] || die 4 "o serviço usa DUMPS_AUTH=jwt e o dumpsd novo não tem auth-jwt; o serviço ficaria reiniciando em loop (--auth jwt recusado). O instalado continua no lugar"
     [[ $rc -ne 5 ]] || die 5 "o dumpsd foi trocado, mas o version do binário novo falhou; para voltar, rode: dumps rollback-dumpsd${DEST:+ --to $DEST}"
     die 4 "o dumpsd novo não rodou no servidor; o anterior continua instalado"
   fi
@@ -446,12 +453,26 @@ unit_has_publish() {
   remote "grep -q -e '--publish' \"$file\"" >/dev/null 2>&1
 }
 
+unit_has_jwt() {
+  local file pat='--auth jwt'
+  case "$SERVICE" in
+    termux-runit) file='$PREFIX/var/service/dumpsd/run' ;;
+    systemd-user) file='$HOME/.config/systemd/user/dumpsd.service' ;;
+    launchd) file='$HOME/Library/LaunchAgents/io.github.grippado.dumpsd.plist'; pat='<string>jwt</string>' ;;
+    *) return 1 ;;
+  esac
+  remote "grep -q -e '$pat' \"$file\"" >/dev/null 2>&1
+}
+
 rollback_dumpsd() {
   [[ $# -eq 0 ]] || die 1 "uso: dumps rollback-dumpsd"
   preflight_ssh
-  local rc=0 pub=0
+  local rc=0 pub=0 jwt=0
   if [[ "$SERVICE" != none ]] && unit_has_publish; then
     pub=1
+  fi
+  if [[ "$SERVICE" != none ]] && unit_has_jwt; then
+    jwt=1
   fi
   remote "
     n=0
@@ -467,6 +488,9 @@ rollback_dumpsd() {
     cp -p \"\$prev\" bin/.dumpsd.tmp && chmod 755 bin/.dumpsd.tmp && bin/.dumpsd.tmp version >/dev/null || { rm -f bin/.dumpsd.tmp; exit 4; }
     if [ $pub -eq 1 ]; then
       bin/.dumpsd.tmp capabilities 2>/dev/null | tr ' ' '\\n' | grep -qx publish-https || { rm -f bin/.dumpsd.tmp; exit 7; }
+    fi
+    if [ $jwt -eq 1 ]; then
+      bin/.dumpsd.tmp capabilities 2>/dev/null | tr ' ' '\\n' | grep -qx auth-jwt || { rm -f bin/.dumpsd.tmp; exit 8; }
     fi
     cur=
     if [ -x bin/dumpsd ]; then
@@ -487,6 +511,7 @@ rollback_dumpsd() {
   [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
   [[ $rc -ne 3 ]] || die 4 "não há dumpsd anterior guardado em $ROOT/bin; ele nasce no próximo install-dumpsd"
   [[ $rc -ne 7 ]] || die 4 "o serviço instalado usa --publish e o dumpsd anterior não tem publish-https; voltar deixaria o serviço reiniciando em loop (flag não definida). O instalado continua no lugar"
+  [[ $rc -ne 8 ]] || die 4 "o serviço instalado usa --auth jwt e o dumpsd anterior não tem auth-jwt; voltar deixaria o serviço reiniciando em loop. O instalado continua no lugar"
   [[ $rc -ne 6 ]] || die 4 "há mais de uma cópia bin/dumpsd.* em $ROOT/bin; deixe só a que quer restaurar e rode de novo"
   [[ $rc -ne 5 ]] || die 5 "o dumpsd foi trocado, mas o version do binário restaurado falhou; confira $ROOT/bin/dumpsd e o serviço"
   [[ $rc -eq 0 ]] || die 4 "falha ao voltar o dumpsd; o instalado continua no lugar"
@@ -533,12 +558,27 @@ safe_arg() {
   [[ "$2" =~ ^[A-Za-z0-9:/._@-]+$ ]] || die 1 "$1 com caracteres não aceitos no serviço (sem espaço nem aspas): '$2'"
 }
 
+valid_role_item() {
+  case "$1" in
+    @?*) ;;
+    *) [[ "$1" == *@* && "$1" != *@*@* && "$1" != *@ ]] ;;
+  esac
+}
+
+valid_loopback_listen() {
+  case "$1" in
+    127.0.0.1:*|localhost:*|\[::1\]:*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 serve_args() {
-  local abs="$1" args a
-  local -a allow=()
+  local abs="$1" args a k list item
+  local -a allow=() items=()
   [[ -n "$ADMIN_ORIGIN" ]] || die 1 "DUMPS_ADMIN_ORIGIN é obrigatório para o serviço (origem do admin, ex.: https://admin.example.com)"
   safe_arg "raiz no servidor" "$abs"
   safe_arg DUMPS_LISTEN "$LISTEN"
+  valid_loopback_listen "$LISTEN" || die 1 "DUMPS_LISTEN precisa ser loopback (127.0.0.1:porta, localhost:porta ou [::1]:porta): o dumpsd recusaria subir e o serviço ficaria reiniciando: '$LISTEN'"
   safe_arg DUMPS_URL "$BASE_URL"
   safe_arg DUMPS_ADMIN_ORIGIN "$ADMIN_ORIGIN"
   if [[ "$PUBLISH_FLAG" == on ]] && same_origin_urls "$ADMIN_ORIGIN" "$BASE_URL"; then
@@ -560,8 +600,42 @@ serve_args() {
           args="$args --allow $a"
         done
       fi ;;
+    jwt)
+      for k in DUMPS_JWT_ISSUER DUMPS_JWT_AUDIENCE DUMPS_JWT_JWKS_URL DUMPS_HD; do
+        [[ -n "${!k:-}" ]] || die 1 "DUMPS_AUTH=jwt exige DUMPS_JWT_ISSUER, DUMPS_JWT_AUDIENCE, DUMPS_JWT_JWKS_URL e DUMPS_HD (falta $k)"
+        safe_arg "$k" "${!k}"
+      done
+      [[ "$DUMPS_JWT_JWKS_URL" =~ ^https://[^/?#] ]] || die 1 "DUMPS_JWT_JWKS_URL precisa ser https://: '$DUMPS_JWT_JWKS_URL'"
+      [[ "$DUMPS_HD" != *@* ]] || die 1 "DUMPS_HD precisa ser um domínio, como example.com: '$DUMPS_HD'"
+      args="$args --jwt-issuer $DUMPS_JWT_ISSUER --jwt-audience $DUMPS_JWT_AUDIENCE --jwt-jwks-url $DUMPS_JWT_JWKS_URL --hd $DUMPS_HD"
+      if [[ -n "${DUMPS_JWT_HEADER:-}" ]]; then
+        safe_arg DUMPS_JWT_HEADER "$DUMPS_JWT_HEADER"
+        [[ "$DUMPS_JWT_HEADER" =~ ^[A-Za-z0-9-]+$ ]] || die 1 "DUMPS_JWT_HEADER inválido: '$DUMPS_JWT_HEADER'"
+        args="$args --jwt-header $DUMPS_JWT_HEADER"
+      fi
+      if [[ -n "${DUMPS_JWT_ALG:-}" ]]; then
+        safe_arg DUMPS_JWT_ALG "$DUMPS_JWT_ALG"
+        case "$DUMPS_JWT_ALG" in RS256|ES256) ;; *) die 1 "DUMPS_JWT_ALG precisa ser RS256 ou ES256: '$DUMPS_JWT_ALG'" ;; esac
+        args="$args --jwt-alg $DUMPS_JWT_ALG"
+      fi
+      if [[ -n "${DUMPS_JWT_GROUPS_CLAIM:-}" ]]; then
+        safe_arg DUMPS_JWT_GROUPS_CLAIM "$DUMPS_JWT_GROUPS_CLAIM"
+        args="$args --jwt-groups-claim $DUMPS_JWT_GROUPS_CLAIM"
+      fi
+      for list in "DUMPS_ROLE_PUBLISHER role-publisher" "DUMPS_ROLE_ADMIN role-admin" "DUMPS_JWT_ALLOW allow"; do
+        k="${list%% *}"
+        items=()
+        read -r -a items <<<"${!k:-}"
+        if [[ ${#items[@]} -gt 0 ]]; then
+          for item in "${items[@]}"; do
+            [[ "$item" =~ ^[A-Za-z0-9:/._@+-]+$ ]] || die 1 "$k com caracteres não aceitos no serviço (sem espaço nem aspas): '$item'"
+            valid_role_item "$item" || die 1 "$k com item inválido '$item': use um e-mail ou @grupo"
+            args="$args --${list#* } $item"
+          done
+        fi
+      done ;;
     none) die 1 "DUMPS_AUTH=none não vale para serviço: sem login, qualquer pedido que chegue pelo proxy ou túnel apagaria dumps. Use dumps serve-local${DEST:+ --to $DEST}" ;;
-    *) die 1 "DUMPS_AUTH precisa ser access ou tailscale" ;;
+    *) die 1 "DUMPS_AUTH precisa ser access, tailscale ou jwt" ;;
   esac
   echo "$args"
 }

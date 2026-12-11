@@ -4,7 +4,7 @@ Published dumps are static and have no built-in login. A deployment can serve th
 
 The listing page is static HTML. Its protection is the login in front of the admin host (Access, Tailscale), not `dumpsd`. The public host has no API. `dumpsd serve` only listens on loopback and refuses to start on any other address.
 
-For an installed service, `DUMPS_AUTH` is `access` or `tailscale`. The CLI refuses `DUMPS_AUTH=none` for a service. The `jwt` mode is started with `dumpsd serve` flags (see below).
+For an installed service, `DUMPS_AUTH` is `access`, `tailscale` or `jwt`. The CLI refuses `DUMPS_AUTH=none` for a service.
 
 The identity check runs first. A failure returns `403 acesso negado`, and the reason is written to the log.
 
@@ -45,7 +45,24 @@ This mode trusts a plain header. It is safe only when `tailscale serve` is the o
 
 ## jwt (OIDC or IAP token, Google Workspace)
 
-Config: flags of `dumpsd serve` only. The CLI does not write this mode into a service yet: `DUMPS_AUTH` still accepts `access` and `tailscale`, and `install-dumpsd` refuses anything else. Run `dumpsd serve --auth jwt` yourself (a unit file, a container). It binds to loopback by default; `--listen-any` is accepted with this mode for a container, see [container.md](container.md).
+Config: `DUMPS_AUTH=jwt` with the keys below, which `install-dumpsd` writes into the service as the `dumpsd serve` flags in the table. You can also run `dumpsd serve --auth jwt` yourself (a unit file, a container). It binds to loopback by default; `--listen-any` is accepted with this mode for a container, see [container.md](container.md). The CLI never passes `--listen-any` to a service it installs.
+
+| Key | Flag | Required |
+|-----|------|----------|
+| `DUMPS_JWT_ISSUER` | `--jwt-issuer` | yes |
+| `DUMPS_JWT_AUDIENCE` | `--jwt-audience` | yes |
+| `DUMPS_JWT_JWKS_URL` | `--jwt-jwks-url` | yes, must be `https://` |
+| `DUMPS_HD` | `--hd` | yes, a domain without `@` |
+| `DUMPS_JWT_HEADER` | `--jwt-header` | no, letters, digits and `-` |
+| `DUMPS_JWT_ALG` | `--jwt-alg` | no, `RS256` or `ES256` |
+| `DUMPS_JWT_GROUPS_CLAIM` | `--jwt-groups-claim` | no |
+| `DUMPS_ROLE_PUBLISHER` | `--role-publisher`, one per item | no |
+| `DUMPS_ROLE_ADMIN` | `--role-admin`, one per item | no |
+| `DUMPS_JWT_ALLOW` | `--allow`, one per item | no |
+
+The last three are space-separated lists, and each item must be an email or `@group` (the same rule `dumpsd` applies). These three accept `+` (`ada+dumps@example.com`) on top of the usual characters; `%`, `$`, `&` and `<` stay refused. `+` is safe in the systemd unit, the launchd plist and the runit script the CLI writes. A missing required key, a non-`https` JWKS URL, an invalid list item or a value with a character outside `A-Z a-z 0-9 : / . _ @ -` makes `install-dumpsd` exit 1 before anything is replaced, instead of leaving a service that restarts in a loop. Optional keys that are not set add no flag, so the `dumpsd` defaults apply.
+
+Because the unit needs a `dumpsd` that knows `--auth jwt`, `install-dumpsd` checks that the new binary lists `auth-jwt` in `dumpsd capabilities` before swapping it (exit 4 otherwise), and `rollback-dumpsd` refuses to go back to a binary without `auth-jwt` while the installed unit uses `--auth jwt`.
 
 ```text
 dumpsd serve --base-url <url> --origin <url> --auth jwt \
@@ -69,6 +86,8 @@ The checks are the same fail-closed ones as `access` (same code): token present,
 - `hd` must be present and equal to `--hd`.
 - `email_verified`, when present, must be `true` (the boolean or the string `"true"`). Absent is accepted, since IAP tokens do not carry it.
 - The `email` claim must be present. It is lowercased and is the identity logged and recorded as `publisher` in the manifest.
+
+A token without the `hd` claim (an account outside Google Workspace, including some IAP tokens) is refused. With no `--allow`, every account of the `hd` domain can read.
 
 Typical values, NOT VERIFIED against the providers and to be confirmed in Google's documentation before you rely on them (this includes IAP signing with `ES256`, its `iss`, JWKS URL and `aud` format, and the claim that IAP tokens carry no `email_verified`). Google sign-in: issuer `https://accounts.google.com`, JWKS `https://www.googleapis.com/oauth2/v3/certs`, `RS256`. Identity-Aware Proxy: issuer `https://cloud.google.com/iap`, JWKS `https://www.gstatic.com/iap/verify/public_key-jwk`, `ES256`, header `X-Goog-Iap-Jwt-Assertion`, audience `/projects/<number>/apps/<id>` (or the backend service form shown in the IAP settings).
 

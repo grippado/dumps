@@ -44,10 +44,13 @@ cli/dumps config
 | `DUMPS_LISTEN` | `127.0.0.1:8090` | Address of `dumpsd serve`. Must be loopback (the CLI never passes `--listen-any`). In `serve-local` it is the dumps listener |
 | `DUMPS_ADMIN_LISTEN` | `127.0.0.1:8091` | Admin listener of `dumps serve-local`. Must be loopback and on a different port than `DUMPS_LISTEN`. Not used by a service |
 | `DUMPS_ADMIN_ORIGIN` | empty | Exact origin of the admin page (for example `https://admin.example.com`). Required to install a service, and it is the URL and `Origin` of the https publish. `serve-local` falls back to `http://localhost:<DUMPS_ADMIN_LISTEN port>` |
-| `DUMPS_AUTH` | `access` | Login mode of the installed service: `access` or `tailscale`. See [auth.md](auth.md). `none` is refused for a service, and `serve-local` always uses `none` by itself |
+| `DUMPS_AUTH` | `access` | Login mode of the installed service: `access`, `tailscale` or `jwt`. See [auth.md](auth.md). `none` is refused for a service, and `serve-local` always uses `none` by itself |
 | `DUMPS_ACCESS_TEAM` | empty | Cloudflare team domain (for example `yourteam.cloudflareaccess.com`). Required for `access` |
 | `DUMPS_ACCESS_AUD` | empty | Application Audience (AUD) tag of the admin Access app. Required for `access` |
 | `DUMPS_TAILSCALE_ALLOW` | empty | Space-separated logins allowed in `tailscale` mode. Empty allows any tailnet login |
+| `DUMPS_JWT_ISSUER`, `DUMPS_JWT_AUDIENCE`, `DUMPS_JWT_JWKS_URL`, `DUMPS_HD` | empty | Required for `jwt`: `iss`, `aud`, the `https://` JWKS URL and the Google Workspace domain |
+| `DUMPS_JWT_HEADER`, `DUMPS_JWT_ALG`, `DUMPS_JWT_GROUPS_CLAIM` | empty | Optional for `jwt`. Unset means the `dumpsd` default (`Authorization`, `RS256`, `groups`) |
+| `DUMPS_ROLE_PUBLISHER`, `DUMPS_ROLE_ADMIN`, `DUMPS_JWT_ALLOW` | empty | Space-separated emails or `@group` for `jwt`, one `--role-publisher`, `--role-admin` or `--allow` flag per item. See [auth.md](auth.md) |
 | `DUMPS_GA_ID` | empty | GA4 measurement ID (`G-XXXXXXX`). Empty disables analytics. Anything else is rejected. Starts with consent denied and shows an accept banner (see security.md) |
 | `DUMPS_TRANSPORT` | `ssh` | `ssh` (also the local mode) or `https`. With `https`, `publish` sends the bundle to `DUMPS_ADMIN_ORIGIN` instead of using ssh. See [Publishing over HTTPS](#publishing-over-https) |
 | `DUMPS_HTTPS_HEADERS_FILE` | empty | Path to a file with one HTTP header per line (for example the Cloudflare Access service token pair), sent with every https publish. Must be a regular file with mode `0600`. Required with `https`. The value is a path: the secrets never go in the config, in the arguments or in the output of `dumps config` |
@@ -55,7 +58,7 @@ cli/dumps config
 | `DUMPS_MACHINE` | `hostname -s` | Name recorded in the manifest and shown in the listing |
 | `DUMPS_CHROME` | auto-detect | Path to the Chrome or Chromium binary used for thumbnails |
 
-The values that go into the service (the resolved root, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD` and each login in `DUMPS_TAILSCALE_ALLOW`) may only contain letters, digits and `: / . _ @ -`. Spaces, quotes and any other character make `install-dumpsd` stop.
+The values that go into the service (the resolved root, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD`, each login in `DUMPS_TAILSCALE_ALLOW` and every `jwt` key above) may only contain letters, digits and `: / . _ @ -`. Spaces, quotes and any other character make `install-dumpsd` stop. `DUMPS_JWT_HEADER`, `DUMPS_JWT_ALG` and `DUMPS_HD` have a stricter rule, and the `jwt` lists also accept `+`: see the table in [auth.md](auth.md). `DUMPS_LISTEN` must start with `127.0.0.1:` or `localhost:`, the same rule `dumpsd` applies, so `install-dumpsd` refuses anything else before the service is written (`[::1]` is refused too, because `[` is outside the allowed characters).
 
 ### Publishing over HTTPS
 
@@ -123,8 +126,8 @@ dumps dest list | add <name> ... | rm <name>
 | `rm` | Deletes the content, manifest and thumbnail |
 | `regen` | Rebuilds home and listing from the manifests |
 | `pull` | Brings dumps that exist only on a remote destination into the local dumps, keeping id, title and archived state. See [Pull](#pull) |
-| `install-dumpsd` | Runs the Go tests, builds `dumpsd` for the target, installs it to `$DUMPS_ROOT/bin/dumpsd` (the previous one stays if the new one does not run), keeps a copy of the replaced binary as `$DUMPS_ROOT/bin/dumpsd.<version>` (only the last one), pushes `DUMPS_SITE` if set, and installs or updates the service |
-| `rollback-dumpsd` | Puts back the copy kept by `install-dumpsd` and restarts the service (with `DUMPS_SERVICE=none` there is nothing to restart). It only restarts: it does not rewrite the unit or plist. The binary it replaces is kept the same way, so running it again goes forward. Exits 4 if there is no copy yet or if there is more than one `bin/dumpsd.*` (keep only the one to restore), and 5 if the binary was swapped but its final `version` failed. Prints the active version at the end. |
+| `install-dumpsd` | Runs the Go tests, builds `dumpsd` for the target, installs it to `$DUMPS_ROOT/bin/dumpsd` (the previous one stays if the new one does not run), keeps a copy of the replaced binary as `$DUMPS_ROOT/bin/dumpsd.<version>` (only the last one), pushes `DUMPS_SITE` if set, and installs or updates the service. With `DUMPS_AUTH=jwt` and a service, it exits 4 before swapping if the new binary lacks `auth-jwt` |
+| `rollback-dumpsd` | Puts back the copy kept by `install-dumpsd` and restarts the service (with `DUMPS_SERVICE=none` there is nothing to restart). It only restarts: it does not rewrite the unit or plist. The binary it replaces is kept the same way, so running it again goes forward. Refuses (exit 4) to go back to a binary without `auth-jwt` while the installed unit uses `--auth jwt`. Exits 4 if there is no copy yet or if there is more than one `bin/dumpsd.*` (keep only the one to restore), and 5 if the binary was swapped but its final `version` failed. Prints the active version at the end. |
 | `serve-local` | Serves the dumps on `DUMPS_LISTEN` and the admin on `DUMPS_ADMIN_LISTEN`. Only with `DUMPS_HOST=local`. See [local.md](local.md) |
 | `config` | Prints the effective configuration: config file, host, root, URLs, service, target, auth, listeners, admin origin, site, blocked paths, authors, machine and GA |
 | `verify` | Checks a running instance and exits non-zero if any check fails. See [Verify an instance](#verify-an-instance) |
