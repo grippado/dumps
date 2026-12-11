@@ -53,7 +53,7 @@ cli/dumps config
 | `DUMPS_ROLE_PUBLISHER`, `DUMPS_ROLE_ADMIN`, `DUMPS_JWT_ALLOW` | vazio | E-mails ou `@grupo` separados por espaço, para `jwt`, uma flag `--role-publisher`, `--role-admin` ou `--allow` por item. Veja [auth.md](auth.md) |
 | `DUMPS_GA_ID` | vazio | ID de medição do GA4 (`G-XXXXXXX`). Vazio desliga. Qualquer outro valor é recusado. Começa com consentimento negado e mostra um banner de aceite (ver security.md) |
 | `DUMPS_TRANSPORT` | `ssh` | `ssh` (também o modo local) ou `https`. Com `https`, o `publish` envia o pacote para `DUMPS_ADMIN_ORIGIN` em vez de usar ssh. Veja [Publicar por HTTPS](#publicar-por-https) |
-| `DUMPS_HTTPS_HEADERS_FILE` | vazio | Caminho de um arquivo com um cabeçalho HTTP por linha (por exemplo o par do service token do Cloudflare Access), enviado em todo publish por https. Precisa ser arquivo comum com modo `0600`. Obrigatório com `https`. O valor é um caminho: os segredos nunca vão na config, nos argumentos nem na saída do `dumps config` |
+| `DUMPS_HTTPS_HEADERS_FILE` | vazio | Caminho de um arquivo com um cabeçalho HTTP por linha (por exemplo o par do service token do Cloudflare Access), enviado em todo publish por https e, quando definido, em toda requisição HTTP do `dumps verify`. Precisa ser arquivo comum com modo `0600`. Obrigatório com `https`. O valor é um caminho: os segredos nunca vão na config, nos argumentos nem na saída do `dumps config` |
 | `DUMPS_PUBLISH` | `off` | `on` acrescenta `--publish` ao comando `dumpsd serve` escrito pelo `install-dumpsd` e executado pelo `serve-local`, então reinstalar o serviço mantém o endpoint de publicação por HTTPS. Veja [Publicar por HTTPS](#publicar-por-https). O `install-dumpsd` e o `rollback-dumpsd` leem o valor do destino em uso (`--to`): instalar com `off` reescreve a unit sem `--publish` e o endpoint passa a responder `404` (o CLI avisa quando a unit instalada ainda tem a flag e imprime `publish: on|off` no fim), `on` com `DUMPS_ADMIN_ORIGIN` na mesma origem de `DUMPS_URL` é recusado antes de qualquer troca, e o `rollback-dumpsd` recusa voltar a um binário sem `publish-https` enquanto a unit tem `--publish`. O `serve-local` com `on` expõe a publicação sem login no loopback (o CLI avisa), e `DUMPS_SERVICE=none` a ignora |
 | `DUMPS_MACHINE` | `hostname -s` | Nome gravado no manifest e mostrado na listagem |
 | `DUMPS_CHROME` | detecção automática | Caminho do Chrome ou Chromium usado nas miniaturas |
@@ -172,7 +172,7 @@ Limites:
 
 ### Verificar uma instância
 
-`dumps verify [--to <nome>]` serve de gate para um roteiro de promoção. Roda quatro checagens no destino e imprime uma linha por checagem, `ok` na saída padrão e `falhou` no erro padrão:
+`dumps verify [--to <nome>]` serve de gate para um roteiro de promoção. Roda quatro checagens no destino e imprime uma linha por checagem: `ok` na saída padrão, e `falhou` ou `inconclusiva` no erro padrão. `inconclusiva` significa que a checagem HTTP não pôde rodar porque a origem é protegida (veja abaixo); não é falha do dump:
 
 | Checagem | Passa quando |
 |----------|--------------|
@@ -181,13 +181,25 @@ Limites:
 | `manifesto` | `$DUMPS_URL/manifest.webmanifest` responde 200 com `application/manifest+json` e corpo JSON de objeto |
 | `barra` | `$DUMPS_URL/_/dumps-bar.js` tem o mesmo conteúdo da barra que este CLI monta a partir de `web/dumps-bar.js` (mais o snippet do GA4 se `DUMPS_GA_ID` estiver definido), comparado pelo mesmo hash de 10 caracteres que vira o `?v=` |
 
-Sai com 0 se todas passam, com 3 se o servidor não respondeu por ssh e com 4 se qualquer outra falha, depois de rodar todas. Um problema na configuração local (sem `curl` ou `jq`, `DUMPS_GA_ID` inválido) sai com 1 antes de rodar qualquer checagem.
+Roda todas as checagens e então sai com:
+
+| Saída | Significado |
+|-------|-------------|
+| 0 | as quatro checagens passaram |
+| 3 | o servidor não respondeu por ssh. Vale sobre 4 e 6, mesmo quando uma checagem HTTP também falhou |
+| 4 | ao menos uma checagem falhou, inclusive uma origem protegida que recusou a credencial configurada. Vale sobre 6 |
+| 6 | nenhuma checagem falhou, mas uma ou mais checagens HTTP ficaram `inconclusiva`: a instância NÃO foi checada por inteiro e não está aprovada. Um roteiro de promoção registra isso como `parcial` |
+
+Um problema na configuração local (sem `curl` ou `jq`, `DUMPS_GA_ID` inválido, arquivo de credencial com modo ou formato errado) sai com 1 antes de rodar qualquer checagem.
+
+Atrás de Cloudflare Access, de uma VPN ou de `DUMPS_AUTH=jwt`, a origem responde `home`, `manifesto` e `barra` com um redirecionamento que traz `Location`, ou com 401 ou 403. Sem credencial configurada, o `verify` informa essas checagens como `inconclusiva` (saída 6) em vez de reprovar: a checagem `versão` por ssh continua valendo, e as HTTP não rodaram. Para rodá-las, defina `DUMPS_HTTPS_HEADERS_FILE` (ambiente ou config, com qualquer `DUMPS_TRANSPORT`) com o mesmo tipo de arquivo do transporte https: arquivo comum com modo `0600` e um cabeçalho `Nome: valor` por linha. O `verify` envia o arquivo em toda requisição HTTP, nunca o imprime e nunca o recebe pelos argumentos. Ele só é enviado para `https://` ou para `http://localhost` e `http://127.0.0.1`. Com credencial configurada, o mesmo redirecionamento, 401 ou 403 é falha real (saída 4), porque a credencial pode estar errada ou vencida.
 
 Limites:
 
-- As checagens HTTP rodam da máquina que executa o CLI, sem credenciais e sem seguir redirecionamentos. Um destino atrás de login (Access, Tailscale, SSO) responde redirecionamento ou 401/403 e reprova `home`, `manifesto` e `barra`.
+- As checagens HTTP rodam da máquina que executa o CLI, nunca seguem redirecionamentos e só enviam credencial quando `DUMPS_HTTPS_HEADERS_FILE` está definido. Sem ele, um destino atrás de login (Access, Tailscale, SSO, `jwt`) deixa `home`, `manifesto` e `barra` como `inconclusiva` e a saída é 6, não 0.
 - A barra só é gravada num publish. Numa instância nova, ou depois de um `install-dumpsd` com barra nova, `barra` reprova (404 ou hash diferente) até o próximo `dumps publish`. Páginas de dumps publicados antes mantêm o `?v=` antigo: não são inspecionadas, então nunca reprovam a checagem.
-- `versão` lê o binário instalado, não o processo em execução: um serviço que não foi reiniciado ainda passa nela, porque nada expõe a versão que o processo em execução serve. Quem mostra o serviço no ar são as checagens HTTP.
+- `versão` lê o binário instalado, não o processo em execução: um serviço que não foi reiniciado ainda passa nela, porque nada expõe a versão que o processo em execução serve. `home`, `manifesto` e `barra` mostram que algo responde em `$DUMPS_URL` com o conteúdo esperado, não que o próprio `dumpsd` está rodando: um servidor web na frente pode servir esses arquivos com o serviço parado.
+- Quando o repositório não tem versão para comparar (um checkout sem histórico git de `server/`, como um tarball), `versão` passa com o aviso de que nada foi comparado: ela só prova que há um `bin/dumpsd` instalado que responde `version`.
 - Com `server/` sujo, a versão é `<hash do último commit em server/>-dirty.<checksum do conteúdo sujo>`, então `versão` só passa quando o binário instalado foi compilado do mesmo conteúdo sujo.
 
 ## Destinos

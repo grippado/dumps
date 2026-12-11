@@ -94,7 +94,7 @@ Os itens 1 a 6 vêm das superfícies acima e os 7 a 10 das decisões de acesso, 
 2. **Modo de auth que verifica identidade (feita: `--auth jwt`).** Um modo que verifica um JWT assinado no estilo OIDC ou IAP, incluindo `hd`, com allowlist ou grupo para os papéis. Usado pela API admin e pelo endpoint de publicação.
 3. **Listener pronto para contêiner.** Resolver a questão do loopback (sidecar ou flag de opt-in) e entregar a imagem com probes em `/healthz`. Feito: [container.md](container.md).
 4. **Empacotamento Kubernetes.** Manifests para uma réplica, `Recreate`, volume `ReadWriteOnce`, `NetworkPolicy`, snapshots e os valores que a plataforma pede, com os valores da organização mantidos em privado. Feito: [kubernetes.md](kubernetes.md).
-5. **`verify` atrás de login.** Deixar o `dumps verify` se autenticar, para que as checagens de promoção funcionem numa instância com portão.
+5. **`verify` atrás de login (feito).** O `dumps verify` autentica as checagens HTTP com `DUMPS_HTTPS_HEADERS_FILE` e informa uma origem protegida sem credencial como inconclusiva (saída 6) em vez de falha. Veja [configuration.md](configuration.md#verificar-uma-instância).
 6. **Perfil enterprise do `dump-this`.** Apontar por padrão para o destino interno, com os fallbacks de audiência verificada, entregue como overlay privado.
 7. **Acesso por dump a cada leitura.** Fazer o `dumpsd` servir os artefatos no build enterprise e verificar o chamador contra a lista de acesso do manifest em cada leitura.
 8. **Interface de armazenamento e configurações da conta.** A interface, a implementação SQLite, as migrações e a tela de conta com o compartilhamento padrão.

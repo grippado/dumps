@@ -135,9 +135,9 @@ dumps verify --to <destino>
 dumps rm promotion-check --to <destino>
 ```
 
-Resultado: `passou` quando o segundo `verify` sai com 0 e a checagem no navegador funciona. Saída 3 significa que o host não foi alcançado por ssh, e 4 que uma checagem falhou.
+Resultado: `passou` quando o segundo `verify` sai com 0 e a checagem no navegador funciona. Saída 3 significa que o host não foi alcançado por ssh, 4 que uma checagem falhou, e 6 que `home`, `manifesto` ou `barra` não puderam rodar porque a origem é protegida: registre `parcial` com o código de saída, depois defina `DUMPS_HTTPS_HEADERS_FILE` e rode de novo, ou faça essas checagens no navegador e diga isso.
 
-O `verify` tem limites. A checagem `versão` lê o binário instalado, não o processo que responde por HTTP, então um serviço que não foi reiniciado ainda passa nela. As checagens HTTP rodam da sua máquina sem credenciais, então um destino atrás de login falha nelas. Veja [Verificar uma instância](configuration.md#verificar-uma-instância).
+O `verify` tem limites. A checagem `versão` lê o binário instalado, não o processo que responde por HTTP, então um serviço que não foi reiniciado ainda passa nela. As checagens HTTP rodam da sua máquina e só enviam credencial quando `DUMPS_HTTPS_HEADERS_FILE` está definido, então um destino atrás de login as deixa inconclusivas (saída 6). O `verify` nunca imprime essa credencial. Um repositório sem versão para comparar ainda passa em `versão`, sem comparar nada. Veja [Verificar uma instância](configuration.md#verificar-uma-instância).
 
 ## O ok do dono para o celular
 
@@ -250,6 +250,7 @@ Para verificar um retorno, faça checkout da tag da versão a que você voltou e
 | 1 | Problema de uso ou de preparo local |
 | 3 | O host não foi alcançado por ssh |
 | 4 | Um passo remoto ou uma checagem do `verify` falhou |
+| 6 | Só no `verify`: nada falhou, mas uma checagem HTTP ficou inconclusiva porque a origem é protegida e não há credencial configurada. Registre `parcial`, não `passou` |
 | 5 | `install-dumpsd` ou `rollback-dumpsd` trocou o binário, mas o `version` final falhou. Confira o `bin/dumpsd` e o serviço; depois de um `install-dumpsd`, `dumps rollback-dumpsd` volta atrás |
 
 A tabela completa está em [architecture.md](architecture.md#códigos-de-saída-do-cli).
