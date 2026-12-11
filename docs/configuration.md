@@ -58,7 +58,7 @@ cli/dumps config
 | `DUMPS_MACHINE` | `hostname -s` | Name recorded in the manifest and shown in the listing |
 | `DUMPS_CHROME` | auto-detect | Path to the Chrome or Chromium binary used for thumbnails |
 
-The values that go into the service (the resolved root, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD`, each login in `DUMPS_TAILSCALE_ALLOW` and every `jwt` key above) may only contain letters, digits and `: / . _ @ -`. Spaces, quotes and any other character make `install-dumpsd` stop.
+The values that go into the service (the resolved root, `DUMPS_LISTEN`, `DUMPS_URL`, `DUMPS_ADMIN_ORIGIN`, `DUMPS_ACCESS_TEAM`, `DUMPS_ACCESS_AUD`, each login in `DUMPS_TAILSCALE_ALLOW` and every `jwt` key above) may only contain letters, digits and `: / . _ @ -`. Spaces, quotes and any other character make `install-dumpsd` stop. `DUMPS_JWT_HEADER`, `DUMPS_JWT_ALG` and `DUMPS_HD` have a stricter rule, and the `jwt` lists also accept `+`: see the table in [auth.md](auth.md). `DUMPS_LISTEN` must start with `127.0.0.1:` or `localhost:`, the same rule `dumpsd` applies, so `install-dumpsd` refuses anything else before the service is written (`[::1]` is refused too, because `[` is outside the allowed characters).
 
 ### Publishing over HTTPS
 

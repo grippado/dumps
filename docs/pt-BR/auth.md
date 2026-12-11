@@ -60,7 +60,7 @@ Configuração: `DUMPS_AUTH=jwt` com as chaves abaixo, que o `install-dumpsd` gr
 | `DUMPS_ROLE_ADMIN` | `--role-admin`, uma por item | não |
 | `DUMPS_JWT_ALLOW` | `--allow`, uma por item | não |
 
-As três últimas são listas separadas por espaço, e cada item precisa ser um e-mail ou `@grupo` (a mesma regra que o `dumpsd` aplica). Uma chave obrigatória ausente, uma URL de JWKS que não seja `https`, um item de lista inválido ou um valor com caractere fora de `A-Z a-z 0-9 : / . _ @ -` faz o `install-dumpsd` terminar com saída 1 antes de trocar qualquer coisa, em vez de deixar um serviço reiniciando em loop. Chave opcional não definida não gera flag, e valem os padrões do `dumpsd`.
+As três últimas são listas separadas por espaço, e cada item precisa ser um e-mail ou `@grupo` (a mesma regra que o `dumpsd` aplica). Essas três aceitam `+` (`ada+dumps@example.com`) além dos caracteres comuns; `%`, `$`, `&` e `<` continuam recusados. O `+` é seguro na unit do systemd, no plist do launchd e no script do runit que o CLI escreve. Uma chave obrigatória ausente, uma URL de JWKS que não seja `https`, um item de lista inválido ou um valor com caractere fora de `A-Z a-z 0-9 : / . _ @ -` faz o `install-dumpsd` terminar com saída 1 antes de trocar qualquer coisa, em vez de deixar um serviço reiniciando em loop. Chave opcional não definida não gera flag, e valem os padrões do `dumpsd`.
 
 Como a unit precisa de um `dumpsd` que conheça o `--auth jwt`, o `install-dumpsd` confere se o binário novo lista `auth-jwt` em `dumpsd capabilities` antes de trocá-lo (saída 4 se não listar), e o `rollback-dumpsd` recusa voltar a um binário sem `auth-jwt` enquanto a unit instalada usar `--auth jwt`.
 
@@ -86,6 +86,8 @@ As checagens são as mesmas do `access`, que nega por padrão (o mesmo código):
 - `hd` precisa existir e ser igual a `--hd`.
 - `email_verified`, quando presente, precisa ser `true` (o booleano ou a string `"true"`). Ausente é aceito, porque tokens do IAP não o trazem.
 - A claim `email` precisa existir. Ela vai para minúsculas e é a identidade que aparece no log e é gravada como `publisher` no manifest.
+
+Um token sem a claim `hd` (conta fora do Google Workspace, inclusive alguns tokens do IAP) é recusado. Sem nenhum `--allow`, todas as contas do domínio `hd` podem ler.
 
 Valores típicos, NÃO VERIFICADOS contra os provedores e a confirmar na documentação do Google antes de depender deles (inclui a assinatura `ES256` do IAP, seu `iss`, a URL do JWKS e o formato do `aud`, e a afirmação de que tokens do IAP não trazem `email_verified`). Login do Google: issuer `https://accounts.google.com`, JWKS `https://www.googleapis.com/oauth2/v3/certs`, `RS256`. Identity-Aware Proxy: issuer `https://cloud.google.com/iap`, JWKS `https://www.gstatic.com/iap/verify/public_key-jwk`, `ES256`, header `X-Goog-Iap-Jwt-Assertion`, audience `/projects/<número>/apps/<id>` (ou a forma do serviço de backend mostrada nas configurações do IAP).
 

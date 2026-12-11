@@ -560,31 +560,25 @@ safe_arg() {
 
 valid_role_item() {
   case "$1" in
-    @?*) [[ "$1" != *,* ]] ;;
-    *) [[ "$1" == *@* && "$1" != *@*@* && "$1" != *@ && "$1" != *,* ]] ;;
+    @?*) ;;
+    *) [[ "$1" == *@* && "$1" != *@*@* && "$1" != *@ ]] ;;
   esac
 }
 
-jwt_list_args() {
-  local key="$1" flag="$2" value="$3" a out=""
-  local -a items=()
-  read -r -a items <<<"$value"
-  if [[ ${#items[@]} -gt 0 ]]; then
-    for a in "${items[@]}"; do
-      safe_arg "$key" "$a"
-      valid_role_item "$a" || die 1 "$key com item inválido '$a': use um e-mail ou @grupo"
-      out="$out --$flag $a"
-    done
-  fi
-  printf '%s' "$out"
+valid_loopback_listen() {
+  case "$1" in
+    127.0.0.1:*|localhost:*|\[::1\]:*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 serve_args() {
-  local abs="$1" args a k
-  local -a allow=()
+  local abs="$1" args a k list item
+  local -a allow=() items=()
   [[ -n "$ADMIN_ORIGIN" ]] || die 1 "DUMPS_ADMIN_ORIGIN é obrigatório para o serviço (origem do admin, ex.: https://admin.example.com)"
   safe_arg "raiz no servidor" "$abs"
   safe_arg DUMPS_LISTEN "$LISTEN"
+  valid_loopback_listen "$LISTEN" || die 1 "DUMPS_LISTEN precisa ser loopback (127.0.0.1:porta, localhost:porta ou [::1]:porta): o dumpsd recusaria subir e o serviço ficaria reiniciando: '$LISTEN'"
   safe_arg DUMPS_URL "$BASE_URL"
   safe_arg DUMPS_ADMIN_ORIGIN "$ADMIN_ORIGIN"
   if [[ "$PUBLISH_FLAG" == on ]] && same_origin_urls "$ADMIN_ORIGIN" "$BASE_URL"; then
@@ -611,7 +605,7 @@ serve_args() {
         [[ -n "${!k:-}" ]] || die 1 "DUMPS_AUTH=jwt exige DUMPS_JWT_ISSUER, DUMPS_JWT_AUDIENCE, DUMPS_JWT_JWKS_URL e DUMPS_HD (falta $k)"
         safe_arg "$k" "${!k}"
       done
-      [[ "$DUMPS_JWT_JWKS_URL" == https://?* ]] || die 1 "DUMPS_JWT_JWKS_URL precisa ser https://: '$DUMPS_JWT_JWKS_URL'"
+      [[ "$DUMPS_JWT_JWKS_URL" =~ ^https://[^/?#] ]] || die 1 "DUMPS_JWT_JWKS_URL precisa ser https://: '$DUMPS_JWT_JWKS_URL'"
       [[ "$DUMPS_HD" != *@* ]] || die 1 "DUMPS_HD precisa ser um domínio, como example.com: '$DUMPS_HD'"
       args="$args --jwt-issuer $DUMPS_JWT_ISSUER --jwt-audience $DUMPS_JWT_AUDIENCE --jwt-jwks-url $DUMPS_JWT_JWKS_URL --hd $DUMPS_HD"
       if [[ -n "${DUMPS_JWT_HEADER:-}" ]]; then
@@ -628,9 +622,18 @@ serve_args() {
         safe_arg DUMPS_JWT_GROUPS_CLAIM "$DUMPS_JWT_GROUPS_CLAIM"
         args="$args --jwt-groups-claim $DUMPS_JWT_GROUPS_CLAIM"
       fi
-      args="$args$(jwt_list_args DUMPS_ROLE_PUBLISHER role-publisher "${DUMPS_ROLE_PUBLISHER:-}")"
-      args="$args$(jwt_list_args DUMPS_ROLE_ADMIN role-admin "${DUMPS_ROLE_ADMIN:-}")"
-      args="$args$(jwt_list_args DUMPS_JWT_ALLOW allow "${DUMPS_JWT_ALLOW:-}")" ;;
+      for list in "DUMPS_ROLE_PUBLISHER role-publisher" "DUMPS_ROLE_ADMIN role-admin" "DUMPS_JWT_ALLOW allow"; do
+        k="${list%% *}"
+        items=()
+        read -r -a items <<<"${!k:-}"
+        if [[ ${#items[@]} -gt 0 ]]; then
+          for item in "${items[@]}"; do
+            [[ "$item" =~ ^[A-Za-z0-9:/._@+-]+$ ]] || die 1 "$k com caracteres não aceitos no serviço (sem espaço nem aspas): '$item'"
+            valid_role_item "$item" || die 1 "$k com item inválido '$item': use um e-mail ou @grupo"
+            args="$args --${list#* } $item"
+          done
+        fi
+      done ;;
     none) die 1 "DUMPS_AUTH=none não vale para serviço: sem login, qualquer pedido que chegue pelo proxy ou túnel apagaria dumps. Use dumps serve-local${DEST:+ --to $DEST}" ;;
     *) die 1 "DUMPS_AUTH precisa ser access, tailscale ou jwt" ;;
   esac

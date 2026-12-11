@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -110,10 +111,10 @@ func TestCLIInstallJWTPrecheckRefusals(t *testing.T) {
 		env  []string
 		want string
 	}{
-		{"sem issuer", without("DUMPS_JWT_ISSUER"), "DUMPS_JWT_ISSUER"},
-		{"sem audience", without("DUMPS_JWT_AUDIENCE"), "DUMPS_JWT_AUDIENCE"},
-		{"sem jwks", without("DUMPS_JWT_JWKS_URL"), "DUMPS_JWT_JWKS_URL"},
-		{"sem hd", without("DUMPS_HD"), "DUMPS_HD"},
+		{"sem issuer", without("DUMPS_JWT_ISSUER"), "falta DUMPS_JWT_ISSUER"},
+		{"sem audience", without("DUMPS_JWT_AUDIENCE"), "falta DUMPS_JWT_AUDIENCE"},
+		{"sem jwks", without("DUMPS_JWT_JWKS_URL"), "falta DUMPS_JWT_JWKS_URL"},
+		{"sem hd", without("DUMPS_HD"), "falta DUMPS_HD"},
 		{"jwks http", append(without("DUMPS_JWT_JWKS_URL"), "DUMPS_JWT_JWKS_URL=http://keys.example.com/jwks"), "https://"},
 		{"hd com arroba", append(without("DUMPS_HD"), "DUMPS_HD=ada@example.com"), "DUMPS_HD"},
 		{"alg inválido", with("DUMPS_JWT_ALG=HS256"), "DUMPS_JWT_ALG"},
@@ -122,7 +123,16 @@ func TestCLIInstallJWTPrecheckRefusals(t *testing.T) {
 		{"admin grupo vazio", with("DUMPS_ROLE_ADMIN=@"), "DUMPS_ROLE_ADMIN"},
 		{"allow duas arrobas", with("DUMPS_JWT_ALLOW=a@b@c"), "DUMPS_JWT_ALLOW"},
 		{"allow termina em arroba", with("DUMPS_JWT_ALLOW=ada@"), "DUMPS_JWT_ALLOW"},
-		{"allow com vírgula", with("DUMPS_JWT_ALLOW=a@b.com,c@d.com"), "DUMPS_JWT_ALLOW"},
+		{"allow com vírgula recusado pelo safe_arg", with("DUMPS_JWT_ALLOW=a@b.com,c@d.com"), "DUMPS_JWT_ALLOW com caracteres não aceitos"},
+		{"jwks sem host", append(without("DUMPS_JWT_JWKS_URL"), "DUMPS_JWT_JWKS_URL=https:///x"), "https://"},
+		{"listen fora do loopback", with("DUMPS_LISTEN=0.0.0.0:8090"), "DUMPS_LISTEN precisa ser loopback"},
+		{"listen com prefixo enganoso", with("DUMPS_LISTEN=127.0.0.1x:8090"), "DUMPS_LISTEN precisa ser loopback"},
+		{"item de lista sem arroba", with("DUMPS_ROLE_ADMIN=ada@x.com bob"), "DUMPS_ROLE_ADMIN com item inválido"},
+		{"mais proibido fora das listas de papéis", append(without("DUMPS_HD"), "DUMPS_HD=exam+ple.com"), "DUMPS_HD"},
+		{"porcento em lista", with("DUMPS_ROLE_ADMIN=a%h@x.com"), "DUMPS_ROLE_ADMIN com caracteres não aceitos"},
+		{"dólar em lista", with("DUMPS_ROLE_ADMIN=a$h@x.com"), "DUMPS_ROLE_ADMIN com caracteres não aceitos"},
+		{"e comercial em lista", with("DUMPS_ROLE_ADMIN=a&h@x.com"), "DUMPS_ROLE_ADMIN com caracteres não aceitos"},
+		{"menor que em lista", with("DUMPS_ROLE_ADMIN=a<h@x.com"), "DUMPS_ROLE_ADMIN com caracteres não aceitos"},
 		{"issuer com aspas", append(without("DUMPS_JWT_ISSUER"), "DUMPS_JWT_ISSUER=https://x.example.com/'a"), "DUMPS_JWT_ISSUER"},
 		{"audience com espaço", append(without("DUMPS_JWT_AUDIENCE"), "DUMPS_JWT_AUDIENCE=a b"), "DUMPS_JWT_AUDIENCE"},
 		{"groups claim com dólar", with("DUMPS_JWT_GROUPS_CLAIM=$x"), "DUMPS_JWT_GROUPS_CLAIM"},
@@ -209,8 +219,121 @@ func TestCLIRollbackRefusesJWTUnitWithOldBinary(t *testing.T) {
 		t.Fatal("o binário foi trocado apesar da recusa")
 	}
 	os.WriteFile(filepath.Join(root, "bin", "dumpsd.old"), []byte(binScript("old", "render serve apply prepare activate auth-jwt")), 0o755)
-	run(env, "rollback-dumpsd")
+	if out, code := run(env, "rollback-dumpsd"); code != 0 {
+		t.Fatalf("controle: rollback com auth-jwt devia sair 0: %d %s", code, out)
+	}
 	if b, _ := os.ReadFile(filepath.Join(root, "bin", "dumpsd")); !strings.Contains(string(b), "echo old") {
 		t.Fatal("controle: com auth-jwt no antigo o rollback devia trocar o binário")
+	}
+}
+
+func unitFlags(t *testing.T, unit string) map[string][]string {
+	t.Helper()
+	i := strings.Index(unit, " serve ")
+	if i < 0 {
+		t.Fatalf("unit sem serve:\n%s", unit)
+	}
+	f := strings.Fields(unit[i+1:])
+	got := map[string][]string{}
+	for j := 1; j < len(f); j++ {
+		if !strings.HasPrefix(f[j], "--") {
+			continue
+		}
+		v := ""
+		if j+1 < len(f) && !strings.HasPrefix(f[j+1], "--") {
+			v = f[j+1]
+		}
+		got[f[j]] = append(got[f[j]], v)
+	}
+	return got
+}
+
+func TestCLIJWTArgsAcceptedByDumpsd(t *testing.T) {
+	cases := map[string][]string{
+		"mínimo":   jwtRequired(),
+		"completo": append(jwtRequired(), "DUMPS_JWT_HEADER=X-Goog-IAP-JWT-Assertion", "DUMPS_JWT_ALG=ES256", "DUMPS_JWT_GROUPS_CLAIM=google.groups"),
+		"papéis":   append(jwtRequired(), "DUMPS_ROLE_PUBLISHER=ada+dumps@example.com @Publishers", "DUMPS_ROLE_ADMIN=@admins bob@example.com", "DUMPS_JWT_ALLOW=carol+x@example.com @staff"),
+	}
+	for name, env := range cases {
+		e := newJWTEnv(t, "render serve apply prepare activate publish-https auth-jwt")
+		out, code := e.run(e.env(env...), "install-dumpsd")
+		if code != 0 {
+			t.Fatalf("%s: CLI recusou: %d %s", name, code, out)
+		}
+		f := unitFlags(t, e.unitText())
+		one := func(k, def string) string {
+			if v := f[k]; len(v) == 1 {
+				return v[0]
+			}
+			return def
+		}
+		if _, err := newJWTAuth(one("--jwt-issuer", ""), one("--jwt-audience", ""), one("--jwt-jwks-url", ""), one("--jwt-header", "Authorization"),
+			one("--jwt-alg", "RS256"), one("--jwt-groups-claim", "groups"), one("--hd", ""), f["--allow"], f["--role-publisher"], f["--role-admin"]); err != nil {
+			t.Fatalf("%s: o dumpsd recusa o que o CLI gerou: %v\n%s", name, err, e.unitText())
+		}
+		if err := checkListen(one("--listen", ""), "", "jwt", false); err != nil {
+			t.Fatalf("%s: listen recusado: %v", name, err)
+		}
+	}
+	if _, err := newJWTAuth("i", "a", "https:///x", "Authorization", "RS256", "groups", "example.com", nil, nil, nil); err == nil {
+		t.Fatal("controle: o dumpsd devia recusar JWKS sem host")
+	}
+	if checkListen("0.0.0.0:8090", "", "jwt", false) == nil {
+		t.Fatal("controle: o dumpsd devia recusar listen fora do loopback")
+	}
+	for _, l := range []string{"127.0.0.1:9000", "localhost:9000"} {
+		e := newJWTEnv(t, "render serve apply prepare activate publish-https auth-jwt")
+		if out, code := e.run(e.env("DUMPS_AUTH=tailscale", "DUMPS_LISTEN="+l), "install-dumpsd"); code != 0 {
+			t.Fatalf("listen %s devia passar: %d %s", l, code, out)
+		}
+		if checkListen(l, "", "tailscale", false) != nil {
+			t.Fatalf("o dumpsd devia aceitar %s", l)
+		}
+	}
+}
+
+func TestCLIListenIPv6LoopbackStaysRefusedBySafeArg(t *testing.T) {
+	e := newJWTEnv(t, "render serve apply prepare activate publish-https auth-jwt")
+	out, code := e.run(e.env("DUMPS_AUTH=tailscale", "DUMPS_LISTEN=[::1]:9000"), "install-dumpsd")
+	if code != 1 || !strings.Contains(out, "DUMPS_LISTEN com caracteres não aceitos") {
+		t.Fatalf("%d %s", code, out)
+	}
+}
+
+func TestCLIServeArgsListErrorsSurviveCommandSubstitution(t *testing.T) {
+	cli, err := filepath.Abs("../cli/dumps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(cli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(body)
+	i := strings.Index(src, "\nsafe_arg() {")
+	j := strings.Index(src, "\ninstall_service() {")
+	if i < 0 || j < i {
+		t.Fatal("funções não encontradas no cli")
+	}
+	home := t.TempDir()
+	script := "set -euo pipefail\ndie() { echo \"erro: $2\" >&2; exit \"$1\"; }\nsame_origin_urls() { return 1; }\n" + src[i:j] +
+		"\nADMIN_ORIGIN=https://a.example.com LISTEN=127.0.0.1:8090 BASE_URL=https://d.example.com PUBLISH_FLAG=off AUTH=jwt\nargs=\"$(serve_args /r)\"\necho \"$args\"\n"
+	runHarness := func(extra ...string) (string, int) {
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Env = append([]string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}, append(jwtRequired()[1:], extra...)...)
+		out, err := cmd.CombinedOutput()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		}
+		return string(out), code
+	}
+	out, code := runHarness("DUMPS_ROLE_ADMIN=ada@x.com bob")
+	if code != 1 || !strings.Contains(out, "item inválido") {
+		t.Fatalf("lista inválida devia falhar com 1 dentro de $(...): %d %s", code, out)
+	}
+	out, code = runHarness("DUMPS_ROLE_ADMIN=ada@x.com bob@x.com")
+	if code != 0 || !strings.Contains(out, "--role-admin ada@x.com --role-admin bob@x.com") {
+		t.Fatalf("controle: %d %s", code, out)
 	}
 }

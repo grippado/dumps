@@ -60,7 +60,7 @@ Config: `DUMPS_AUTH=jwt` with the keys below, which `install-dumpsd` writes into
 | `DUMPS_ROLE_ADMIN` | `--role-admin`, one per item | no |
 | `DUMPS_JWT_ALLOW` | `--allow`, one per item | no |
 
-The last three are space-separated lists, and each item must be an email or `@group` (the same rule `dumpsd` applies). A missing required key, a non-`https` JWKS URL, an invalid list item or a value with a character outside `A-Z a-z 0-9 : / . _ @ -` makes `install-dumpsd` exit 1 before anything is replaced, instead of leaving a service that restarts in a loop. Optional keys that are not set add no flag, so the `dumpsd` defaults apply.
+The last three are space-separated lists, and each item must be an email or `@group` (the same rule `dumpsd` applies). These three accept `+` (`ada+dumps@example.com`) on top of the usual characters; `%`, `$`, `&` and `<` stay refused. `+` is safe in the systemd unit, the launchd plist and the runit script the CLI writes. A missing required key, a non-`https` JWKS URL, an invalid list item or a value with a character outside `A-Z a-z 0-9 : / . _ @ -` makes `install-dumpsd` exit 1 before anything is replaced, instead of leaving a service that restarts in a loop. Optional keys that are not set add no flag, so the `dumpsd` defaults apply.
 
 Because the unit needs a `dumpsd` that knows `--auth jwt`, `install-dumpsd` checks that the new binary lists `auth-jwt` in `dumpsd capabilities` before swapping it (exit 4 otherwise), and `rollback-dumpsd` refuses to go back to a binary without `auth-jwt` while the installed unit uses `--auth jwt`.
 
@@ -86,6 +86,8 @@ The checks are the same fail-closed ones as `access` (same code): token present,
 - `hd` must be present and equal to `--hd`.
 - `email_verified`, when present, must be `true` (the boolean or the string `"true"`). Absent is accepted, since IAP tokens do not carry it.
 - The `email` claim must be present. It is lowercased and is the identity logged and recorded as `publisher` in the manifest.
+
+A token without the `hd` claim (an account outside Google Workspace, including some IAP tokens) is refused. With no `--allow`, every account of the `hd` domain can read.
 
 Typical values, NOT VERIFIED against the providers and to be confirmed in Google's documentation before you rely on them (this includes IAP signing with `ES256`, its `iss`, JWKS URL and `aud` format, and the claim that IAP tokens carry no `email_verified`). Google sign-in: issuer `https://accounts.google.com`, JWKS `https://www.googleapis.com/oauth2/v3/certs`, `RS256`. Identity-Aware Proxy: issuer `https://cloud.google.com/iap`, JWKS `https://www.gstatic.com/iap/verify/public_key-jwk`, `ES256`, header `X-Goog-Iap-Jwt-Assertion`, audience `/projects/<number>/apps/<id>` (or the backend service form shown in the IAP settings).
 
