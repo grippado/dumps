@@ -94,7 +94,7 @@ Items 1 to 6 come from the surfaces above and 7 to 10 from the access, storage a
 2. **Identity-verifying auth mode (done: `--auth jwt`).** A mode that verifies a signed OIDC or IAP style JWT, including `hd`, with an allowlist or group for roles. Used by the admin API and the publish endpoint.
 3. **Container-ready listener.** Resolve the loopback question (sidecar or opt-in flag) and ship the image with probes on `/healthz`. Done: [container.md](container.md).
 4. **Kubernetes packaging.** Manifests for one replica, `Recreate`, a `ReadWriteOnce` volume, a `NetworkPolicy`, snapshots, and the values the platform needs, with the organization's values kept private. Done: [kubernetes.md](kubernetes.md).
-5. **`verify` behind a login.** Let `dumps verify` authenticate, so promotion checks work on a gated instance.
+5. **`verify` behind a login (done).** `dumps verify` authenticates its HTTP checks with `DUMPS_HTTPS_HEADERS_FILE`, and reports a protected origin without a credential as inconclusive (exit 6) instead of failed. The credential goes to the host of `DUMPS_URL`, which can differ from the admin origin it was made for, so only use destination configs you trust, as with `publish`. See [configuration.md](configuration.md#verify-an-instance).
 6. **Enterprise profile for `dump-this`.** Default to the internal destination with the verified-audience fallbacks, shipped as a private overlay.
 7. **Per-dump access on every read.** Make `dumpsd` serve the artifacts in the enterprise build and verify the caller against the manifest access list on each read.
 8. **Storage interface and account settings.** The interface, the SQLite implementation, migrations and the account screen with the default sharing.
