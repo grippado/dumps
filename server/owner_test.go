@@ -292,18 +292,26 @@ func TestOwnerTraversalAndHidden(t *testing.T) {
 func TestOwnerIndexIDDoesNotLeakStaticHome(t *testing.T) {
 	e := newOwnerEnv(t)
 	ana := e.token(t, "ana@example.com", nil)
-	os.RemoveAll(filepath.Join(e.root, "dumps", "index"))
+	bob := e.token(t, "bob@example.com", nil)
+	if w := e.call(e.pub, "GET", "/index/", ana, nil); w.Code != 200 || w.Body.String() != "index-dump" {
+		t.Fatalf("controle: dono não lê o dump index: %d %q", w.Code, w.Body.String())
+	}
 	for _, path := range []string{"/index", "/index/", "/index.html"} {
-		w := e.call(e.pub, "GET", path, ana, nil)
-		if strings.Contains(w.Body.String(), "STATIC-HOME-SECRET") {
-			t.Errorf("%s serviu a home estática", path)
+		w := e.call(e.pub, "GET", path, bob, nil)
+		if strings.Contains(w.Body.String(), "STATIC-HOME-SECRET") || strings.Contains(w.Body.String(), "index-dump") {
+			t.Errorf("%s negado serviu conteúdo: %q", path, w.Body.String())
 		}
 	}
-	w := e.call(e.pub, "GET", "/index", ana, nil)
-	if w.Code != 404 {
-		t.Errorf("/index sem dir: %d", w.Code)
+	if w := e.call(e.pub, "GET", "/index/", bob, nil); w.Code != 404 {
+		t.Errorf("/index/ de outro: %d", w.Code)
 	}
-	bob := e.token(t, "bob@example.com", nil)
+	os.RemoveAll(filepath.Join(e.root, "dumps", "index"))
+	for _, path := range []string{"/index", "/index/"} {
+		w := e.call(e.pub, "GET", path, ana, nil)
+		if w.Code != 404 || strings.Contains(w.Body.String(), "STATIC-HOME-SECRET") {
+			t.Errorf("%s sem dir: %d %q", path, w.Code, w.Body.String())
+		}
+	}
 	if w := e.call(e.pub, "GET", "/", bob, nil); strings.Contains(w.Body.String(), "STATIC-HOME-SECRET") {
 		t.Error("home estática servida")
 	}
@@ -313,40 +321,56 @@ func TestOwnerSymlinks(t *testing.T) {
 	e := newOwnerEnv(t)
 	ana := e.token(t, "ana@example.com", nil)
 	adm := e.token(t, "adm@example.com", nil)
-	own := filepath.Join(e.root, "dumps", "own")
-	if err := os.Symlink(filepath.Join(e.root, "dumps", "oth", "x.css"), filepath.Join(own, "link.css")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(e.root, "dumps", "oth"), filepath.Join(own, "linkdir")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(e.root, "dumps", "oth", "sub", "page.html"), filepath.Join(own, "linkpage.html")); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"/own/link.css", "/own/linkdir/x.css", "/own/linkdir/", "/own/linkdir", "/own/linkpage", "/own/linkpage.html"} {
-		for _, tok := range []string{ana, adm} {
-			if w := e.call(e.pub, "GET", path, tok, nil); w.Code == 200 {
-				t.Errorf("%s seguiu symlink: %q", path, w.Body.String())
-			}
+	expect := func(tok, path string, code int, what string) {
+		t.Helper()
+		if w := e.call(e.pub, "GET", path, tok, nil); w.Code != code {
+			t.Errorf("%s %s: %d, quer %d (%q)", what, path, w.Code, code, w.Body.String())
 		}
+	}
+	own := filepath.Join(e.root, "dumps", "own")
+	for _, tok := range []string{ana, adm} {
+		expect(tok, "/own/x.css", 200, "controle")
+		expect(tok, "/own/sub/page", 200, "controle")
+		expect(tok, "/_/thumbs/own.jpg", 200, "controle")
+		expect(tok, "/own/", 200, "controle")
+	}
+	for name, target := range map[string]string{
+		"link.css":      filepath.Join(e.root, "dumps", "oth", "x.css"),
+		"linkdir":       filepath.Join(e.root, "dumps", "oth"),
+		"linkpage.html": filepath.Join(e.root, "dumps", "oth", "sub", "page.html"),
+	} {
+		if err := os.Symlink(target, filepath.Join(own, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tok := range []string{ana, adm} {
+		for _, path := range []string{"/own/link.css", "/own/linkdir/x.css", "/own/linkdir/", "/own/linkdir", "/own/linkpage"} {
+			expect(tok, path, 404, "symlink")
+		}
+		expect(tok, "/own/linkpage.html", 308, "redirect do .html")
+		expect(tok, "/own/x.css", 200, "controle depois")
 	}
 	if err := os.Symlink(filepath.Join(e.root, "dumps", "oth"), filepath.Join(e.root, "dumps", "viaid")); err != nil {
 		t.Fatal(err)
 	}
 	writeTree(t, e.root, map[string]string{"dumps-meta/viaid.json": `{"id":"viaid","owner":"ana@example.com"}`})
-	if w := e.call(e.pub, "GET", "/viaid/x.css", ana, nil); w.Code != 404 {
-		t.Errorf("dir do id é symlink: %d", w.Code)
-	}
+	expect(ana, "/viaid/x.css", 404, "dir do id é symlink")
+	expect(adm, "/viaid/x.css", 404, "dir do id é symlink")
 	os.Symlink(filepath.Join(e.root, "dumps", "oth", "x.css"), filepath.Join(e.root, "dumps", "_", "thumbs", "ln.jpg"))
 	writeTree(t, e.root, map[string]string{"dumps-meta/ln.json": `{"id":"ln","owner":"ana@example.com"}`})
-	if w := e.call(e.pub, "GET", "/_/thumbs/ln.jpg", ana, nil); w.Code != 404 {
-		t.Errorf("thumb symlink: %d", w.Code)
-	}
+	expect(ana, "/_/thumbs/ln.jpg", 404, "thumb symlink")
+	expect(adm, "/_/thumbs/ln.jpg", 404, "thumb symlink")
+	writeTree(t, e.root, map[string]string{"dumps-meta/real.json": `{"id":"own","title":"Own dump","owner":"ana@example.com"}`})
 	os.Remove(filepath.Join(e.root, "dumps-meta", "own.json"))
-	os.Symlink(filepath.Join(e.root, "dumps-meta", "oth.json"), filepath.Join(e.root, "dumps-meta", "own.json"))
-	if w := e.call(e.pub, "GET", "/own/", ana, nil); w.Code != 404 {
-		t.Errorf("manifest symlink: %d", w.Code)
+	expect(ana, "/own/", 404, "sem manifest")
+	if err := os.Symlink(filepath.Join(e.root, "dumps-meta", "real.json"), filepath.Join(e.root, "dumps-meta", "own.json")); err != nil {
+		t.Fatal(err)
 	}
+	expect(ana, "/own/", 404, "manifest symlink com id e dono corretos")
+	expect(ana, "/own/x.css", 404, "manifest symlink com id e dono corretos")
+	os.Remove(filepath.Join(e.root, "dumps-meta", "own.json"))
+	os.Rename(filepath.Join(e.root, "dumps-meta", "real.json"), filepath.Join(e.root, "dumps-meta", "own.json"))
+	expect(ana, "/own/", 200, "manifest regular de volta")
 }
 
 func TestOwnerHomeAndListingFiltered(t *testing.T) {
@@ -618,6 +642,14 @@ func TestOwnerServeFlags(t *testing.T) {
 			t.Errorf("%s: sem mensagem", c.name)
 		}
 	}
+	busy, busyAdmin := busyAddr(t), busyAddr(t)
+	var code int
+	errOut := captureStderr(t, func() {
+		code = run(join(base, jwt, []string{"--static", "--serve-dumps", "--listen", busy, "--admin-listen", busyAdmin}))
+	})
+	if code != 4 || strings.Contains(errOut, "--static") || strings.Contains(errOut, "--serve-dumps") {
+		t.Errorf("caso feliz recusado na validação: %d %q", code, errOut)
+	}
 	if out := captureStdout(t, func() { run([]string{"capabilities"}) }); !strings.Contains(" "+strings.TrimSpace(out)+" ", " dump-owner-read ") {
 		t.Fatalf("capabilities: %q", out)
 	}
@@ -637,4 +669,131 @@ func captureStderr(t *testing.T, f func()) string {
 	var b bytes.Buffer
 	b.ReadFrom(r)
 	return b.String()
+}
+
+func TestOwnerFailClosedManifests(t *testing.T) {
+	e := newOwnerEnv(t)
+	big := `{"id":"big","owner":"ana@example.com","pad":"` + strings.Repeat("x", maxManifestBytes) + `"}`
+	files := map[string]string{
+		"dumps-meta/owntype.json":  `{"id":"owntype","owner":5}`,
+		"dumps-meta/ownempty.json": `{"id":"ownempty","owner":"  "}`,
+		"dumps-meta/idtype.json":   `{"id":5,"owner":"ana@example.com"}`,
+		"dumps-meta/big.json":      big,
+		"dumps-meta/Bad_ID.json":   `{"id":"Bad_ID","owner":"ana@example.com","title":"Bad id dump"}`,
+		"dumps-meta/dirm.json/x":   "x",
+	}
+	ids := []string{"owntype", "ownempty", "idtype", "big", "Bad_ID", "dirm"}
+	for _, id := range ids {
+		files["dumps/"+id+"/index.html"] = "body-" + id
+	}
+	writeTree(t, e.root, files)
+	ana := e.token(t, "ana@example.com", nil)
+	adm := e.token(t, "adm@example.com", nil)
+	if w := e.call(e.pub, "GET", "/own/", ana, nil); w.Code != 200 {
+		t.Fatalf("controle: %d", w.Code)
+	}
+	for _, id := range ids {
+		if w := e.call(e.pub, "GET", "/"+id+"/", ana, nil); w.Code != 404 {
+			t.Errorf("dono em %s: %d", id, w.Code)
+		}
+	}
+	for _, id := range []string{"owntype", "ownempty", "idtype", "big", "dirm"} {
+		if w := e.call(e.pub, "GET", "/"+id+"/", adm, nil); w.Code != 200 {
+			t.Errorf("admin em %s: %d", id, w.Code)
+		}
+	}
+	if w := e.call(e.pub, "GET", "/Bad_ID/", adm, nil); w.Code != 404 {
+		t.Errorf("admin em id fora do idRe: %d", w.Code)
+	}
+	if w := e.call(e.pub, "GET", "/", ana, nil); strings.Contains(w.Body.String(), "Bad id dump") || !strings.Contains(w.Body.String(), "Own dump") {
+		t.Errorf("home: %q", w.Body.String())
+	}
+}
+
+func TestOwnerListingEdges(t *testing.T) {
+	e := newOwnerEnv(t)
+	ana := e.token(t, "ana@example.com", nil)
+	if w := e.call(e.adm, "GET", "/_dumps", ana, nil); w.Code != 302 || w.Header().Get("Location") != "/_dumps/" {
+		t.Errorf("/_dumps: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := e.call(e.adm, "GET", "/_dumps", "", nil); w.Code != 403 {
+		t.Errorf("/_dumps sem token: %d", w.Code)
+	}
+	for _, m := range []string{"PUT", "DELETE", "PATCH"} {
+		if w := e.call(e.adm, m, "/_dumps/", ana, nil); w.Code != 405 {
+			t.Errorf("%s na listagem: %d", m, w.Code)
+		}
+	}
+}
+
+func TestOwnerRepublishWithDifferentEmailCase(t *testing.T) {
+	s, root := newPubServer(t)
+	s.ownerRead = true
+	s.auth = userAuth{principal{user: "ana@example.com", publisher: true}}
+	ownerPublish(t, s, "abc")
+	s.auth = userAuth{principal{user: "ANA@Example.com", publisher: true}}
+	if w := ownerPublish(t, s, "abc"); w.Code != 200 {
+		t.Fatalf("dono com outra caixa: %d %s", w.Code, w.Body.String())
+	}
+	if m := readManifest(t, root, "abc"); m["owner"] != "ana@example.com" {
+		t.Fatalf("owner: %v", m["owner"])
+	}
+}
+
+func TestOwnerPublishExistenceOracleIsDocumented(t *testing.T) {
+	s, _ := newPubServer(t)
+	s.ownerRead = true
+	s.auth = userAuth{principal{user: "ana@example.com", publisher: true}}
+	ownerPublish(t, s, "abc")
+	s.auth = userAuth{principal{user: "bob@example.com", publisher: true}}
+	taken := ownerPublish(t, s, "abc")
+	free := ownerPublish(t, s, "livre")
+	if taken.Code != 404 || free.Code != 200 {
+		t.Fatalf("existente %d, livre %d", taken.Code, free.Code)
+	}
+	if got := strings.TrimSpace(taken.Body.String()); got != `{"error":"não encontrado"}` {
+		t.Fatalf("corpo do negado: %q", got)
+	}
+}
+
+func TestActivateKeepsOwnerOfExistingManifest(t *testing.T) {
+	s, root := newPubServer(t)
+	s.ownerRead = true
+	s.auth = userAuth{principal{user: "ana@example.com", publisher: true}}
+	ownerPublish(t, s, "abc")
+	st := filepath.Join(root, "dumps-staging", "abc")
+	os.MkdirAll(st, 0o755)
+	os.WriteFile(filepath.Join(st, "index.html"), []byte("novo"), 0o644)
+	os.WriteFile(filepath.Join(root, "dumps-meta", ".abc.json.tmp"), []byte(`{"v":1,"id":"abc","title":"ssh","bytes":4,"updated":"2026-12-10T10:00:00-0300","url":"`+testBase+`/abc/"}`), 0o644)
+	if err := activate(root, testBase, false, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	m := readManifest(t, root, "abc")
+	if m["owner"] != "ana@example.com" || m["title"] != "ssh" {
+		t.Fatalf("manifest: %v", m)
+	}
+	st2 := filepath.Join(root, "dumps-staging", "novo")
+	os.MkdirAll(st2, 0o755)
+	os.WriteFile(filepath.Join(st2, "index.html"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(root, "dumps-meta", ".novo.json.tmp"), []byte(`{"v":1,"id":"novo","title":"x","bytes":1,"updated":"2026-12-10T10:00:00-0300","url":"`+testBase+`/novo/"}`), 0o644)
+	if err := activate(root, testBase, false, "novo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readManifest(t, root, "novo")["owner"]; ok {
+		t.Fatal("activate inventou owner")
+	}
+}
+
+func TestOwnerPublishFlagOffKeepsExistingOwner(t *testing.T) {
+	s, root := newPubServer(t)
+	s.ownerRead = true
+	s.auth = userAuth{principal{user: "ana@example.com", publisher: true}}
+	ownerPublish(t, s, "abc")
+	s.ownerRead = false
+	if w := ownerPublish(t, s, "abc"); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	if m := readManifest(t, root, "abc"); m["owner"] != "ana@example.com" {
+		t.Fatalf("owner perdido com a flag desligada: %v", m)
+	}
 }
