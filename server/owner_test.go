@@ -747,7 +747,7 @@ func TestOwnerRepublishWithDifferentEmailCase(t *testing.T) {
 	}
 }
 
-func TestOwnerPublishExistenceOracleIsDocumented(t *testing.T) {
+func TestOwnerPublishExistenceOracle(t *testing.T) {
 	s, _ := newPubServer(t)
 	s.ownerRead = true
 	s.auth = userAuth{principal{user: "ana@example.com", publisher: true}}
@@ -802,5 +802,71 @@ func TestOwnerPublishFlagOffKeepsExistingOwner(t *testing.T) {
 	}
 	if m := readManifest(t, root, "abc"); m["owner"] != "ana@example.com" {
 		t.Fatalf("owner perdido com a flag desligada: %v", m)
+	}
+}
+
+func stageSSH(t *testing.T, root, id, extra string) {
+	t.Helper()
+	st := filepath.Join(root, "dumps-staging", id)
+	os.MkdirAll(st, 0o755)
+	os.WriteFile(filepath.Join(st, "index.html"), []byte("novo-"+id), 0o644)
+	os.WriteFile(filepath.Join(root, "dumps-meta", "."+id+".json.tmp"), []byte(`{"v":1,"id":"`+id+`","title":"ssh","bytes":4,"updated":"2026-12-10T10:00:00-0300","url":"`+testBase+`/`+id+`/"`+extra+`}`), 0o644)
+}
+
+func TestActivateDoesNotInheritFromUntrustedManifest(t *testing.T) {
+	_, root := newPubServer(t)
+	for _, c := range []struct{ name, cur string }{
+		{"id divergente", `{"id":"outro","owner":"ana@example.com"}`},
+		{"dois objetos", `{"id":"abc","owner":"ana@example.com"}{"id":"abc"}`},
+		{"grande", `{"id":"abc","owner":"ana@example.com","pad":"` + strings.Repeat("x", maxManifestBytes) + `"}`},
+	} {
+		os.RemoveAll(filepath.Join(root, "dumps", "abc"))
+		writeTree(t, root, map[string]string{"dumps-meta/abc.json": c.cur, "dumps/abc/index.html": "velho"})
+		stageSSH(t, root, "abc", "")
+		if err := activate(root, testBase, false, "abc"); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if _, ok := readManifest(t, root, "abc")["owner"]; ok {
+			t.Errorf("%s: herdou owner", c.name)
+		}
+	}
+	os.Remove(filepath.Join(root, "dumps-meta", "abc.json"))
+	writeTree(t, root, map[string]string{"dumps-meta/real.json": `{"id":"abc","owner":"ana@example.com"}`})
+	os.Symlink(filepath.Join(root, "dumps-meta", "real.json"), filepath.Join(root, "dumps-meta", "abc.json"))
+	stageSSH(t, root, "abc", "")
+	if err := activate(root, testBase, false, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readManifest(t, root, "abc")["owner"]; ok {
+		t.Error("symlink: herdou owner")
+	}
+}
+
+func TestActivateStagedOwnerWins(t *testing.T) {
+	_, root := newPubServer(t)
+	writeTree(t, root, map[string]string{"dumps-meta/abc.json": `{"id":"abc","owner":"ana@example.com"}`, "dumps/abc/index.html": "velho"})
+	stageSSH(t, root, "abc", `,"owner":"bob@example.com"`)
+	if err := activate(root, testBase, false, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if m := readManifest(t, root, "abc"); m["owner"] != "bob@example.com" {
+		t.Fatalf("owner: %v", m["owner"])
+	}
+}
+
+func TestActivateRollbackKeepsOwnedManifest(t *testing.T) {
+	_, root := newPubServer(t)
+	cur := `{"id":"abc","owner":"ana@example.com","title":"antigo"}`
+	writeTree(t, root, map[string]string{"dumps-meta/abc.json": cur, "dumps/abc/index.html": "velho", "dumps-meta/zzz.json": "{quebrado"})
+	stageSSH(t, root, "abc", "")
+	if err := activate(root, testBase, false, "abc"); err == nil {
+		t.Fatal("activate deveria falhar")
+	}
+	got, _ := os.ReadFile(filepath.Join(root, "dumps-meta", "abc.json"))
+	if string(got) != cur {
+		t.Fatalf("manifest antigo não voltou: %q", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "dumps", "abc", "index.html")); string(b) != "velho" {
+		t.Fatalf("conteúdo antigo não voltou: %q", b)
 	}
 }

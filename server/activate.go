@@ -75,7 +75,7 @@ func activateStaged(root, baseURL string, ga bool, id, stage string) error {
 	for _, p := range []string{oldDir, oldMeta, oldBar, oldThumb} {
 		os.RemoveAll(p)
 	}
-	if err := keepOwner(meta, metaTmp); err != nil {
+	if err := keepOwner(root, id, metaTmp); err != nil {
 		for _, p := range []string{st, barTmp, thumbTmp, metaTmp} {
 			os.RemoveAll(p)
 		}
@@ -170,13 +170,9 @@ func activateStaged(root, baseURL string, ga bool, id, stage string) error {
 	return fmt.Errorf("ativação falhou, versão anterior restaurada: %w", failure)
 }
 
-func keepOwner(current, staged string) error {
-	data, err := os.ReadFile(current)
+func keepOwner(root, id, staged string) error {
+	cur, err := readManifestStrict(root, id)
 	if err != nil {
-		return nil
-	}
-	var cur manifest
-	if err := json.Unmarshal(data, &cur); err != nil || cur == nil {
 		return nil
 	}
 	owner, err := ownerOf(cur)
