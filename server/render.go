@@ -38,6 +38,10 @@ type manifest map[string]any
 var months = []string{"jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"}
 
 func loadManifests(dir string) ([]manifest, error) {
+	return loadManifestsTolerant(dir, nil)
+}
+
+func loadManifestsTolerant(dir string, onBad func(name string, err error)) ([]manifest, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -62,6 +66,8 @@ func loadManifests(dir string) ([]manifest, error) {
 		}
 		dec := json.NewDecoder(bytes.NewReader(data))
 		dec.UseNumber()
+		var file []manifest
+		var bad error
 		for {
 			var m manifest
 			err := dec.Decode(&m)
@@ -69,13 +75,23 @@ func loadManifests(dir string) ([]manifest, error) {
 				break
 			}
 			if err != nil {
-				return nil, fmt.Errorf("manifest inválido %s: %w", n, err)
+				bad = fmt.Errorf("manifest inválido %s: %w", n, err)
+				break
 			}
 			if m == nil {
-				return nil, fmt.Errorf("manifest inválido %s: não é objeto", n)
+				bad = fmt.Errorf("manifest inválido %s: não é objeto", n)
+				break
 			}
-			out = append(out, m)
+			file = append(file, m)
 		}
+		if bad != nil {
+			if onBad == nil {
+				return nil, bad
+			}
+			onBad(n, bad)
+			continue
+		}
+		out = append(out, file...)
 	}
 	return out, nil
 }

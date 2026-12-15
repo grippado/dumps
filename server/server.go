@@ -42,6 +42,8 @@ type server struct {
 	logf    func(format string, args ...any)
 	publish publishConfig
 	now     func() time.Time
+
+	ownerRead bool
 }
 
 const (
@@ -68,6 +70,7 @@ func serveCmd(args []string) int {
 	root := fs.String("root", "", "")
 	authMode := fs.String("auth", "access", "")
 	static := fs.Bool("static", false, "")
+	serveDumps := fs.Bool("serve-dumps", false, "")
 	adminListen := fs.String("admin-listen", "", "")
 	publishOn := fs.Bool("publish", false, "")
 	pub := defaultPublishConfig()
@@ -132,7 +135,11 @@ func serveCmd(args []string) int {
 			return 1
 		}
 	}
-	if *static && *authMode != "none" {
+	if *serveDumps && (*authMode != "jwt" || !*static) {
+		fmt.Fprintln(os.Stderr, "erro: --serve-dumps exige --auth jwt e --static; access e tailscale não carregam e-mail verificado e papéis, então não servem dumps/ por dono")
+		return 1
+	}
+	if *static && *authMode != "none" && !*serveDumps {
 		fmt.Fprintln(os.Stderr, "erro: --static só com --auth none (modo local); em produção, quem serve os arquivos é o proxy")
 		return 1
 	}
@@ -167,8 +174,8 @@ func serveCmd(args []string) int {
 	var servers []*http.Server
 	if *static {
 		servers = append(servers,
-			newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: rolePublic, logf: log.Printf}),
-			newSrv(*adminListen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAdmin, logf: log.Printf, publish: pub}))
+			newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: rolePublic, logf: log.Printf, ownerRead: *serveDumps}),
+			newSrv(*adminListen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAdmin, logf: log.Printf, publish: pub, ownerRead: *serveDumps}))
 	} else {
 		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf, publish: pub}))
 	}
@@ -208,6 +215,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch s.role {
 	case rolePublic:
+		if s.ownerRead {
+			s.serveOwned(w, r)
+			return
+		}
 		s.serveStatic(w, r)
 		return
 	case roleAdmin:
@@ -217,6 +228,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if !strings.HasPrefix(r.URL.Path, apiPrefix) {
 			if strings.HasPrefix(r.URL.Path, "/_dumps") {
+				if s.ownerRead {
+					s.serveOwnedListing(w, r)
+					return
+				}
 				s.serveListing(w, r)
 				return
 			}
@@ -252,7 +267,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(w, http.StatusForbidden, "sem permissão para publicar")
 			return
 		}
-		s.servePublish(w, r, user)
+		s.servePublish(w, r, who)
 		return
 	}
 	if !who.admin {
