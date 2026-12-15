@@ -407,6 +407,11 @@ func TestOwnerHomeAndListingFiltered(t *testing.T) {
 		if w := e.call(s, "HEAD", path, adm, nil); w.Code != 200 || w.Body.Len() != 0 {
 			t.Errorf("%s HEAD: %d", path, w.Code)
 		}
+		for _, tok := range []string{"", ana, adm} {
+			if cc := e.call(s, "GET", path, tok, nil).Header().Get("Cache-Control"); cc != "no-store" {
+				t.Errorf("%s Cache-Control %q", path, cc)
+			}
+		}
 	}
 }
 
