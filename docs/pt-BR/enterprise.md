@@ -40,7 +40,7 @@ público. Se a máquina tiver mais de um destino dumps, selecione um arquivo ded
 
 Quem administra o servidor precisa configurar as origens de artefatos e do admin separadamente:
 
-- `DUMPS_URL` serve a home e os artefatos HTML estáticos.
+- `DUMPS_URL` serve a home e os artefatos HTML estáticos. Com `dumpsd serve --static --auth jwt --serve-dumps`, o próprio `dumpsd` os serve e só o dono de um dump ou um admin pode lê-lo. Um dump publicado por SSH não grava dono, então fica só para admin. Compartilhamento, grupos e edição de ACL ainda não existem ([security.md](security.md)).
 - `DUMPS_LIST_URL` serve a listagem e a API do admin.
 - `DUMPS_AUTH=access` faz o `dumpsd` validar o JWT do Cloudflare Access para a API do admin. O AUD
   precisa corresponder à aplicação Access do admin.

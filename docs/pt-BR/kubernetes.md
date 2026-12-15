@@ -35,7 +35,7 @@ O `--publish` está ligado, porque um pod não tem ssh. O servidor se recusa a s
 
 ## O que este pacote não inclui
 
-- **O processo que serve `dumps/`.** O `dumpsd serve` responde só `/_dumps/api/*` e `/healthz`, e o `--static` só é permitido com `--auth none`. Os leitores recebem os arquivos de um segundo contêiner que você adiciona ao pod, montando o mesmo volume somente leitura. A imagem e a configuração dele são da plataforma, e ele precisa ficar atrás do mesmo portão de todas as outras rotas. Até o item do roadmap em que o `dumpsd` passa a servir os artefatos entrar, o portão dos leitores é o da plataforma, não o do `dumpsd`.
+- **O processo que serve `dumps/`.** O `dumpsd serve` responde só `/_dumps/api/*` e `/healthz`, e o `--static` só é permitido com `--auth none`, ou com `--auth jwt --serve-dumps`. Os leitores recebem os arquivos de um segundo contêiner que você adiciona ao pod, montando o mesmo volume somente leitura. A imagem e a configuração dele são da plataforma, e ele precisa ficar atrás do mesmo portão de todas as outras rotas. Com `--auth jwt --static --serve-dumps`, o `dumpsd` pode servir os artefatos por conta própria e deixa só o dono ou um admin ler cada dump; compartilhar entre pessoas ou grupos ainda não existe. Sem essa flag, o portão dos leitores é o da plataforma, não o do `dumpsd`.
 - **O `Ingress`, o gateway ou a definição de workload da plataforma.** Pertencem à plataforma. A seção [Valores que a plataforma precisa](#valores-que-a-plataforma-precisa) lista o que eles precisam fornecer.
 - **A barra.** Uma instância nova não tem `dumps/_/dumps-bar.js` e a publicação por HTTPS não a grava. Veja [configuration.md](configuration.md).
 - **Snapshots agendados.** Veja [Snapshots](#snapshots).

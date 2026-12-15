@@ -35,7 +35,7 @@ Nothing in this repository belongs to an organization. Every hostname, issuer, a
 
 ## What this package does not include
 
-- **The process that serves `dumps/`.** `dumpsd serve` answers only `/_dumps/api/*` and `/healthz`, and `--static` is allowed only with `--auth none`. Readers get the files from a second container that you add to the pod, mounting the same volume read-only. Its image and configuration are the platform's, and it must sit behind the same gate as every other route. Until the roadmap item that makes `dumpsd` serve the artifacts lands, the gate for readers is the platform's, not `dumpsd`'s.
+- **The process that serves `dumps/`.** `dumpsd serve` answers only `/_dumps/api/*` and `/healthz`, and `--static` is allowed only with `--auth none`, or with `--auth jwt --serve-dumps`. Readers get the files from a second container that you add to the pod, mounting the same volume read-only. Its image and configuration are the platform's, and it must sit behind the same gate as every other route. With `--auth jwt --static --serve-dumps`, `dumpsd` can serve the artifacts itself and lets only the owner or an admin read each dump; sharing between people or groups does not exist yet. Without that flag, the gate for readers is the platform's, not `dumpsd`'s.
 - **The `Ingress`, the gateway or the platform workload definition.** They belong to the platform. Section [Values the platform needs](#values-the-platform-needs) lists what they must provide.
 - **The bar.** A fresh instance has no `dumps/_/dumps-bar.js` and the HTTPS publish does not write it. See [configuration.md](configuration.md).
 - **Scheduled snapshots.** See [Snapshots](#snapshots).
