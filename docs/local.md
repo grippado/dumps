@@ -80,7 +80,7 @@ The API accepts only the admin origin: the `Origin` header of every `POST` must 
 
 Rules enforced by `dumpsd serve --static`:
 
-- It only works with `--auth none`.
+- It works with `--auth none` (what `dumps serve-local` uses), or with `--auth jwt` together with `--serve-dumps`.
 - It requires `--admin-listen`, on a different port than `--listen`.
 - Both addresses must be loopback (`127.0.0.1:`, `localhost:` or `[::1]:`).
 
