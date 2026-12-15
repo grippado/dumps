@@ -705,6 +705,13 @@ func TestOwnerFailClosedManifests(t *testing.T) {
 	if w := e.call(e.pub, "GET", "/Bad_ID/", adm, nil); w.Code != 404 {
 		t.Errorf("admin em id fora do idRe: %d", w.Code)
 	}
+	writeTree(t, e.root, map[string]string{"dumps/_/thumbs/Bad_ID.jpg": "jpg", "dumps/_/thumbs/own.jpg": "jpg-own"})
+	if w := e.call(e.pub, "GET", "/_/thumbs/Bad_ID.jpg", adm, nil); w.Code != 404 {
+		t.Errorf("admin em thumb de id fora do idRe: %d", w.Code)
+	}
+	if w := e.call(e.pub, "GET", "/_/thumbs/own.jpg", adm, nil); w.Code != 200 {
+		t.Errorf("controle da thumb: %d", w.Code)
+	}
 	if w := e.call(e.pub, "GET", "/", ana, nil); strings.Contains(w.Body.String(), "Bad id dump") || !strings.Contains(w.Body.String(), "Own dump") {
 		t.Errorf("home: %q", w.Body.String())
 	}
