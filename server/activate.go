@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -72,6 +74,12 @@ func activateStaged(root, baseURL string, ga bool, id, stage string) error {
 	}
 	for _, p := range []string{oldDir, oldMeta, oldBar, oldThumb} {
 		os.RemoveAll(p)
+	}
+	if err := keepOwner(meta, metaTmp); err != nil {
+		for _, p := range []string{st, barTmp, thumbTmp, metaTmp} {
+			os.RemoveAll(p)
+		}
+		return fmt.Errorf("owner: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(thumb), 0o755); err != nil {
 		return err
@@ -160,6 +168,43 @@ func activateStaged(root, baseURL string, ga bool, id, stage string) error {
 	}
 	renderLocked(root, baseURL, ga)
 	return fmt.Errorf("ativação falhou, versão anterior restaurada: %w", failure)
+}
+
+func keepOwner(current, staged string) error {
+	data, err := os.ReadFile(current)
+	if err != nil {
+		return nil
+	}
+	var cur manifest
+	if err := json.Unmarshal(data, &cur); err != nil || cur == nil {
+		return nil
+	}
+	owner, err := ownerOf(cur)
+	if err != nil {
+		return nil
+	}
+	sdata, err := os.ReadFile(staged)
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(sdata))
+	dec.UseNumber()
+	var m manifest
+	if err := dec.Decode(&m); err != nil || m == nil {
+		return nil
+	}
+	if _, ok := m["owner"]; ok {
+		return nil
+	}
+	m["owner"] = owner
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(m); err != nil {
+		return err
+	}
+	return writeAtomic(staged, buf.Bytes())
 }
 
 func activateCmd(args []string) int {
