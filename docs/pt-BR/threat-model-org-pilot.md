@@ -13,7 +13,7 @@ Ela cobre um único formato de implantação: uma organização roda o dumps na 
 | `dumpsd serve` recusa qualquer `--listen` fora do loopback, a menos que `--listen-any` esteja ligada, e a flag só é aceita com um modo de auth que verifica identidade | Um ingress e as probes do kubelet não alcançam o loopback do pod, o que o padrão sidecar ou o `--listen-any` resolve ([container.md](container.md)) |
 | O estado é um diretório com `flock` | Um volume persistente, um único escritor |
 | Leitores são públicos, a menos que exista um portão antes | Toda rota, leitores incluídos, precisa ficar atrás do portão |
-| O proxy serve os arquivos e o `dumpsd serve` responde só `/_dumps/api/*` e `/healthz` | Um pod precisa de um processo que sirva `dumps/` também. O `--static` existe, mas só vale com `--auth none`. A seção 7 propõe que o build enterprise sirva os artefatos por conta própria, o que se afasta de [security.md](security.md) e [architecture.md](architecture.md); essas páginas precisam ser atualizadas quando isso chegar |
+| O proxy serve os arquivos e o `dumpsd serve` responde só `/_dumps/api/*` e `/healthz` | Um pod precisa de um processo que sirva `dumps/` também. O `--static` existe e, com `--auth jwt --serve-dumps`, serve o `dumps/` com leitura por dono ou admin (fatia 1 do trabalho de acesso por dump); sem essa flag, só vale com `--auth none`. A seção 7 propõe que o build enterprise sirva os artefatos por conta própria, o que se afasta de [security.md](security.md) e [architecture.md](architecture.md); essas páginas precisam ser atualizadas quando isso chegar |
 
 ## Ativos
 
@@ -31,7 +31,7 @@ Ela cobre um único formato de implantação: uma organização roda o dumps na 
 | Uma rota chega ao `dumpsd` sem passar pelo portão (segundo ingress, `NodePort`, um `Service` exposto por engano) | Uma regra de ingress cobre todo o host de artefatos. Uma `NetworkPolicy` deixa só o controlador de ingress alcançar o pod. Testar com `curl` sem login em cada host e esperar redirecionamento ao login ou `401` | Obrigatório |
 | Uma conta Google de fora da organização entra | O portão restringe pelo claim de domínio hospedado verificado (`hd`), nunca pelo sufixo do e-mail | Obrigatório |
 | `--hidden` é lido como privacidade | Manter a regra atual: `--hidden` não é fronteira. O portão é | Documentar |
-| Leitores de um time leem os dumps de outro | O SSO não resolve: todos os dumps dividem uma origem ([security.md](security.md)). Uma instância por grupo de confiança | Aceitar no piloto, um grupo de confiança. A seção 7 (acesso por dump a cada leitura) substitui esta linha quando existir |
+| Leitores de um time leem os dumps de outro | O SSO não resolve: todos os dumps dividem uma origem ([security.md](security.md)). Com `--serve-dumps`, só o dono e os admins leem um dump, então um leitor de outro time deixa de vê-lo; compartilhamento e grupos ainda não existem. Sem a flag, uma instância por grupo de confiança | Mitigado com `--serve-dumps`; sem ela, aceitar no piloto, um grupo de confiança. A seção 7 (acesso por dump a cada leitura) substitui esta linha quando existir |
 
 ### 2. API admin (`/_dumps/api/*`)
 

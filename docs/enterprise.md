@@ -39,7 +39,7 @@ machine has more than one dumps destination. Check `dumps config` before publish
 
 The server owner must configure the artifact and admin origins separately:
 
-- `DUMPS_URL` serves the home and static HTML artifacts.
+- `DUMPS_URL` serves the home and static HTML artifacts. With `dumpsd serve --static --auth jwt --serve-dumps`, `dumpsd` serves them itself and only the owner of a dump or an admin can read it. A dump published over SSH records no owner, so it stays admin-only. Sharing, groups and ACL editing are not built yet ([security.md](security.md)).
 - `DUMPS_LIST_URL` serves the admin listing and API.
 - `DUMPS_AUTH=access` makes `dumpsd` verify the Cloudflare Access JWT for the admin API. Its AUD
   must match the admin Access application.

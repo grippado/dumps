@@ -15,7 +15,7 @@ The image is built for `linux/amd64` and `linux/arm64`. A pull request only buil
 
 The modes that verify identity are listed in one place in the code (`identityAuthModes` in `server/listen.go`). Today that is `access` and `jwt`. With `none` or `tailscale`, `--listen-any` is refused at startup, even on a loopback address, because both modes trust any request that arrives from loopback: behind a sidecar or a port forward every request would look local and be accepted. Do not use these two modes behind a sidecar either. Use an identity-verifying mode.
 
-`--listen-any` does not change anything else. The admin API and the publish endpoint still need the exact `Origin`, and `--publish` still refuses an origin equal to the base URL. `--static` still requires `--auth none` and is therefore never combined with `--listen-any`.
+`--listen-any` does not change anything else. The admin API and the publish endpoint still need the exact `Origin`, and `--publish` still refuses an origin equal to the base URL. `--static` still requires `--auth none`, or `--auth jwt` with `--serve-dumps` (owner-or-admin reads, see [security.md](security.md)). Only the second form can be combined with `--listen-any`, and the reverse proxy must inject the JWT header on both origins.
 
 ## Probes
 

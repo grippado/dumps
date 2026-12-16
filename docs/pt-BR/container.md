@@ -15,7 +15,7 @@ O `dumpsd serve` escuta em loopback por padrão, e o loopback de um contêiner n
 
 Os modos que verificam identidade ficam listados num único lugar do código (`identityAuthModes` em `server/listen.go`). Hoje são `access` e `jwt`. Com `none` ou `tailscale`, o `--listen-any` é recusado na partida, até em endereço de loopback, porque os dois modos confiam em qualquer pedido que chegue do loopback: atrás de um sidecar ou de um port forward todo pedido pareceria local e seria aceito. Não use esses dois modos atrás de um sidecar também. Use um modo que verifica identidade.
 
-O `--listen-any` não muda mais nada. A API admin e o endpoint de publicação continuam exigindo o `Origin` exato, e o `--publish` continua recusando uma origem igual à URL base. O `--static` continua exigindo `--auth none` e por isso nunca se combina com o `--listen-any`.
+O `--listen-any` não muda mais nada. A API admin e o endpoint de publicação continuam exigindo o `Origin` exato, e o `--publish` continua recusando uma origem igual à URL base. O `--static` continua exigindo `--auth none`, ou `--auth jwt` com `--serve-dumps` (leitura por dono ou admin, veja [security.md](security.md)). Só a segunda forma pode se combinar com o `--listen-any`, e o proxy reverso precisa injetar o cabeçalho do JWT nas duas origens.
 
 ## Probes
 

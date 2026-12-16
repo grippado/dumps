@@ -13,7 +13,7 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 | `dumpsd serve` refuses any non-loopback `--listen` unless `--listen-any` is set, and that flag is accepted only with an identity-verifying auth mode | An ingress and kubelet probes cannot reach a pod's loopback, which the sidecar pattern or `--listen-any` solves ([container.md](container.md)) |
 | State is a directory with `flock` | A persistent volume, one writer |
 | Readers are public unless an upstream gate exists | Every route, readers included, must sit behind the gate |
-| The proxy serves the files and `dumpsd serve` answers only `/_dumps/api/*` and `/healthz` | A pod needs a process that serves `dumps/` too. `--static` exists but is allowed only with `--auth none`. Section 7 proposes that the enterprise build serves the artifacts itself, which departs from [security.md](security.md) and [architecture.md](architecture.md); those pages must be updated when it lands |
+| The proxy serves the files and `dumpsd serve` answers only `/_dumps/api/*` and `/healthz` | A pod needs a process that serves `dumps/` too. `--static` exists and, with `--auth jwt --serve-dumps`, serves `dumps/` with owner-or-admin reads (slice 1 of the per-dump access work); without that flag it is allowed only with `--auth none`. Section 7 proposes that the enterprise build serves the artifacts itself, which departs from [security.md](security.md) and [architecture.md](architecture.md); those pages must be updated when it lands |
 
 ## Assets
 
@@ -31,7 +31,7 @@ It covers one deployment shape: a single organization runs dumps on its own Kube
 | A route reaches `dumpsd` without passing the gate (second ingress, `NodePort`, a `Service` exposed by mistake) | One ingress rule covers the whole artifact host. A `NetworkPolicy` lets only the ingress controller reach the pod. Test with an unauthenticated `curl` against every host and expect a redirect to login or `401` | Required |
 | A Google account outside the organization signs in | The gate restricts by the verified hosted domain (`hd`) claim, never by email suffix | Required |
 | `--hidden` is read as privacy | Keep the existing rule: `--hidden` is not a boundary. The gate is | Document |
-| Readers of one team read another team's dumps | Not solved by SSO: all dumps share one origin ([security.md](security.md)). One instance per trust group | Accept for the pilot, one trust group. Section 7 (per-dump access on every read) supersedes this row once it exists |
+| Readers of one team read another team's dumps | Not solved by SSO: all dumps share one origin ([security.md](security.md)). With `--serve-dumps` only the owner and admins can read a dump, so a reader on another team no longer sees it; sharing and groups do not exist yet. One instance per trust group otherwise | Mitigated with `--serve-dumps`; otherwise accept for the pilot, one trust group. Section 7 (per-dump access on every read) supersedes this row once it exists |
 
 ### 2. Admin API (`/_dumps/api/*`)
 

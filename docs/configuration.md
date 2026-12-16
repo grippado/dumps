@@ -279,7 +279,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 
@@ -330,7 +330,7 @@ Runs an admin action from the shell. `title` reads the new title from stdin. Bes
 ### serve
 
 ```text
-dumpsd serve --base-url <url> --origin <url> [--listen <addr> [--listen-any]] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|jwt|none] [--team <host>] [--aud <tag>] [--allow <login|email|@group>]... [--jwt-issuer <url>] [--jwt-audience <aud>] [--jwt-jwks-url <https-url>] [--hd <domain>] [--jwt-header <name>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <email|@group>]... [--role-admin <email|@group>]... [--static]
+dumpsd serve --base-url <url> --origin <url> [--listen <addr> [--listen-any]] [--admin-listen <addr>] [--root <dir>] [--auth access|tailscale|jwt|none] [--team <host>] [--aud <tag>] [--allow <login|email|@group>]... [--jwt-issuer <url>] [--jwt-audience <aud>] [--jwt-jwks-url <https-url>] [--hd <domain>] [--jwt-header <name>] [--jwt-alg RS256|ES256] [--jwt-groups-claim <claim>] [--role-publisher <email|@group>]... [--role-admin <email|@group>]... [--static [--serve-dumps]]
 ```
 
 Runs the admin HTTP API.
@@ -356,7 +356,8 @@ Runs the admin HTTP API.
 | `--jwt-groups-claim` | `groups` | Claim read for `@group` entries |
 | `--role-publisher` | empty | Email or `@group` allowed to publish with `jwt`. Repeat the flag for several |
 | `--role-admin` | empty | Email or `@group` allowed to use the admin API (and publish) with `jwt`. Repeat the flag for several |
-| `--static` | off | Serve the public site and the admin from this process. Only with `--auth none` and `--admin-listen`. This is what `dumps serve-local` uses |
+| `--static` | off | Serve the public site and the admin from this process. Only with `--auth none`, or with `--auth jwt` plus `--serve-dumps`, and with `--admin-listen`. `--auth none` is what `dumps serve-local` uses |
+| `--serve-dumps` | off | Owner-or-admin reads: both listeners identify the caller on every read and `dumps/` is served only to the owner of each dump or an admin. Requires `--static` and `--auth jwt`; `access`, `tailscale` and `none` are refused. Records `owner` in the manifest on HTTPS publish. See [security.md](security.md) |
 
 Without `--static`, one listener serves the API under `/_dumps/api/*` and `/healthz`, and every other path returns 404. In production the proxy serves the files.
 

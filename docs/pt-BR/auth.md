@@ -126,7 +126,7 @@ O CLI recusa `DUMPS_AUTH=none` para um serviço instalado. Há um único uso par
 
 Não ponha o `none` atrás de proxy ou túnel. A checagem de headers pega proxies que adicionam esses headers, mas um proxy na mesma máquina que não adicione nenhum deles ainda conecta pelo loopback e passaria. Numa máquina compartilhada, qualquer usuário local consegue chamar a API diretamente.
 
-`--static` (servir o site pelo próprio `dumpsd`) só é permitido com `--auth none`, e exige `--admin-listen` numa porta loopback diferente. Nesse modo, o listener do admin também serve a página da listagem sem login, e só ele tem a API. Veja [local.md](local.md).
+`--static` (servir o site pelo próprio `dumpsd`) é permitido com `--auth none`, ou com `--auth jwt` junto de `--serve-dumps`; `access` e `tailscale` são recusados porque só o `jwt` carrega e-mail verificado e papéis. Exige `--admin-listen` numa porta loopback diferente. Com `--auth none`, o listener do admin também serve a página da listagem sem login. Com `--auth jwt --serve-dumps`, os dois listeners exigem token válido e a listagem mostra só os dumps que o chamador pode ler. Nos dois casos só o listener do admin tem a API. Veja [local.md](local.md).
 
 ## Checagens em toda requisição à API
 

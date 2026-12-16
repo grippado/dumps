@@ -283,7 +283,8 @@ func (s *server) fail(w http.ResponseWriter, user, what string, err error) {
 	reply(w, http.StatusInternalServerError, "falha no servidor; confira com dumps list")
 }
 
-func (s *server) servePublish(w http.ResponseWriter, r *http.Request, user string) {
+func (s *server) servePublish(w http.ResponseWriter, r *http.Request, who principal) {
+	user := who.user
 	cfg := s.publish
 	if !cfg.enabled {
 		reply(w, http.StatusNotFound, "não encontrado")
@@ -363,7 +364,7 @@ func (s *server) servePublish(w http.ResponseWriter, r *http.Request, user strin
 	if err := rc.SetWriteDeadline(time.Now().Add(lockWait + time.Minute)); err != nil {
 		s.logf("publish: prazo de escrita não renovado: %v", err)
 	}
-	id, pageURL, size, err := s.commitPublish(up, fields, hasThumb, user)
+	id, pageURL, size, err := s.commitPublish(up, fields, hasThumb, who)
 	if err != nil {
 		s.fail(w, user, "publish", err)
 		return
@@ -468,7 +469,8 @@ func newID() (string, error) {
 	return string(b), nil
 }
 
-func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, publisher string) (string, string, int64, error) {
+func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who principal) (string, string, int64, error) {
+	publisher := who.user
 	unlock, err := lockRoot(s.root)
 	if err != nil {
 		return "", "", 0, err
@@ -494,6 +496,9 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, publi
 		if id == "" {
 			return "", "", 0, errors.New("sem id livre")
 		}
+	}
+	if s.ownerRead && f.ID != "" && (exists(j("dumps", id)) || exists(j("dumps-meta", id+".json"))) && !s.mayRead(who, id) {
+		return "", "", 0, apiError{http.StatusNotFound, "não encontrado"}
 	}
 	var prev manifest
 	data, err := os.ReadFile(j("dumps-meta", id+".json"))
@@ -554,6 +559,11 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, publi
 		"bytes": 0, "created": created, "updated": stamp, "url": pageURL, "machine": s.publish.machine,
 		"bar": barOn, "footer": footer, "authors": items, "thumb": hasThumb, "archived": archived,
 		"title_locked": titleLocked, "source": source, "publisher": publisher,
+	}
+	if s.ownerRead {
+		if o := ownerForPublish(prev, publisher); o != "" {
+			m["owner"] = o
+		}
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

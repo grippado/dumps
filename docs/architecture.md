@@ -15,7 +15,7 @@ dumps has three parts: a bash CLI that runs on your machine, a Go binary (`dumps
 | Reverse proxy | server | Serves `dumps/` to the public (Caddy example in `deploy/Caddyfile`), and the admin listener |
 | Tunnel | server | Exposes the proxy to the internet (cloudflared example in `deploy/cloudflared.yml`) |
 
-In production the proxy serves the files, and `dumpsd serve` only answers the admin API (`/_dumps/api/*`) and `/healthz`. In a container, the proxy is a sidecar in the same pod and `dumpsd` keeps its loopback bind, or `--listen-any` opens the bind when the auth mode verifies identity ([container.md](container.md)). In local mode, `dumps serve-local` turns on `--static` and `dumpsd` serves everything on loopback, with the dumps and the admin on two different origins ([local.md](local.md)).
+In production the proxy serves the files, and `dumpsd serve` only answers the admin API (`/_dumps/api/*`) and `/healthz`. In a container, the proxy is a sidecar in the same pod and `dumpsd` keeps its loopback bind, or `--listen-any` opens the bind when the auth mode verifies identity ([container.md](container.md)). With `--static --auth jwt --serve-dumps`, `dumpsd` serves `dumps/` itself and authorizes every read: a dump is readable by its owner or an admin, and a denied read is a 404 identical to a missing id (see [security.md](security.md)). In local mode, `dumps serve-local` turns on `--static` and `dumpsd` serves everything on loopback, with the dumps and the admin on two different origins ([local.md](local.md)).
 
 The CLI only uploads into `dumps-staging/` and temporary files in `dumps-meta/`. `dumpsd` is the only writer of the public `dumps/` folder, the manifests and the listing.
 
@@ -123,7 +123,7 @@ The admin page is the private listing at `<DUMPS_LIST_URL>`. In production the d
 2. The proxy sends `/_dumps/api/*` to `dumpsd serve` on `127.0.0.1:8090` and serves `/_dumps/*` from the listing directory.
 3. `dumpsd` verifies the identity, the `Origin` header, the content type and the body ([auth.md](auth.md)), then (with `--auth jwt`, the role of the caller) changes the manifest under the lock and re-renders. If the render fails, the previous manifest is restored.
 
-In local mode there is no proxy: `dumpsd serve --auth none --static` has two listeners, the dumps on `DUMPS_LISTEN` and the admin (listing and API) on `DUMPS_ADMIN_LISTEN`. The API accepts only the admin origin, so JavaScript in a dump cannot call it.
+In local mode there is no proxy: `dumpsd serve --auth none --static` (or `--auth jwt --static --serve-dumps`) has two listeners, the dumps on `DUMPS_LISTEN` and the admin (listing and API) on `DUMPS_ADMIN_LISTEN`. The API accepts only the admin origin, so JavaScript in a dump cannot call it.
 
 From the terminal, `dumps archive|unarchive|edit|rm <id>` runs `dumpsd apply` on the server over ssh instead of the HTTP API. It does not go through the login, because whoever gets there already has ssh.
 
