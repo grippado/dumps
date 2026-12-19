@@ -48,6 +48,25 @@ page, starting with `dumps config --to <name>` to confirm the URL. `--to` ignore
 `DUMPS_URL` and related environment variables, so another profile cannot redirect the publish. If
 a command fails for that destination, report it. Never retry on another one.
 
+### HTTPS and guest destinations
+
+`dumps config --to <name>` shows `transport https` for a destination without ssh. Publish to it
+with the same `dumps publish ... --to <name>` command, with these differences:
+
+- Only `publish`, `config` and `dest` work. Do not suggest `unarchive`, `edit`, `rm` or `list`
+  with `--to <name>`: the server owner does those.
+- With `https_login cloudflared` the CLI uses the person's own Cloudflare Access session. If it
+  says there is no valid session, show the user the exact `cloudflared access login --quiet <url>`
+  command it printed and publish again after they log in. Never print, read or store the token.
+- That destination usually belongs to someone else and treats the user as a guest. Send one
+  `index.html` up to 16 MiB, with images and other local files embedded. JavaScript, CDN
+  libraries, forms and downloads work. `localStorage`, `sessionStorage` and cookies last only
+  until the page reloads, and IndexedDB and service workers do not work, so keep state that must
+  survive in the URL hash or in the page itself.
+- The server sets the footer name. `--author` and `--no-footer` have no effect.
+- This needs the dumps CLI on the machine where the agent runs, such as Claude Code on the user's
+  computer. A remote claude.ai session cannot use it: deliver the HTML file instead.
+
 ### Register destinations
 
 Whoever installs dumps chooses the options. Each destination is a name for a CLI config:

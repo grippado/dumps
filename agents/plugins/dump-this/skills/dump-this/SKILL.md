@@ -155,4 +155,6 @@ One short message: what was made (type, style level and title), which publisher 
 were used, and where it is (URL, artifact or path). For dumps, include the follow-ups:
 `dumps unarchive <id>` or the Publicar button to show it on the home, `dumps edit <id> --title
 "..."` to rename, `dumps rm <id>` to delete. If a registered destination was used, every one of
-these commands must carry `--to <name>`.
+these commands must carry `--to <name>`. For an https destination (`transport https` in
+`dumps config`), leave them out and read **HTTPS and guest destinations** in
+`recipes/publishing.md`.
