@@ -116,14 +116,19 @@ O `dumpsd serve --publish --publish-only` serve para deixar alguém publicar sem
 
 ```text
 dumpsd serve --listen 127.0.0.1:8092 --base-url <url dos dumps> --origin <url de publicação> \
-  --auth access --team <host> --aud <aud da aplicação de publicação> --publish --publish-only
+  --auth access --team <host> --aud <aud da aplicação de publicação> --publish --publish-only \
+  --guest-authors <root>/guest-authors.json
 ```
 
 - Só existem `POST /_dumps/api/publish` e `GET /healthz`. Qualquer outro caminho responde `404` antes do login, inclusive `archive`, `unarchive`, `title` e `delete`.
 - Toda identidade é publicador, nunca admin, seja qual for o modo de login. Com `jwt`, o papel de publicador continua exigido.
 - Um dump novo grava a identidade como `owner`. Publicar sobre um id existente só funciona para o dono; qualquer outra pessoa, ou um dump sem dono, recebe o mesmo `404` e nada muda.
 - Um dump novo começa fora da home, com ou sem `--hidden`: o servidor o arquiva. Um admin o coloca na home com `dumps unarchive <id>` ou pela listagem do processo principal. Publicar de novo mantém o estado do dump, então um dump que já está na home continua nela, a menos que o convidado passe `--hidden`. Fora da home não é privado: quem tem o link consegue abrir o dump.
+- `--guest-authors` é obrigatória. É um objeto JSON da identidade para o nome que aparece no rodapé, por exemplo `{"ana@example.com": "Ana Souza"}`, lido na subida. Uma identidade fora do arquivo recebe `403`. Os campos `authors`, `bar` e `footer` do envio são ignorados, e a identidade em si nunca entra na página. Guarde o arquivo fora de `dumps/`, com modo `0600`.
+- O convidado envia um único `index.html` autocontido em UTF-8, de até 16 MiB. O servidor o grava como `dumps/<id>/dumps-guest.txt`, com a barra e o rodapé, e nunca como `.html`. Só o bloco `@guest` do `deploy/Caddyfile` serve esse arquivo como página, e o mesmo bloco define `Content-Security-Policy: sandbox`. Copie o bloco para o seu Caddyfile antes de subir este processo; sem ele a página é um `404`. Veja [security.md](security.md#publicar-para-um-convidado).
 - Um service token é a identidade `service:<common_name>`. Trocar o token muda a identidade, e a nova não é dona dos dumps antigos.
+
+Com o Cloudflare Access, prefira a conta da própria pessoa a um service token: uma aplicação do Access para o hostname de publicação com uma política Allow só para o e-mail dela. O convidado roda `cloudflared access login --quiet <url de publicação>` uma vez por sessão e define `DUMPS_HTTPS_LOGIN=cloudflared` ([configuration.md](configuration.md#publicar-por-https)). O hostname público dos dumps não precisa de login. Isso exige uma máquina com o CLI, o `cloudflared` e um navegador, como o Claude Code no computador do convidado. Uma sessão remota no claude.ai não tem nada disso.
 
 ## none
 

@@ -53,7 +53,8 @@ cli/dumps config
 | `DUMPS_ROLE_PUBLISHER`, `DUMPS_ROLE_ADMIN`, `DUMPS_JWT_ALLOW` | empty | Space-separated emails or `@group` for `jwt`, one `--role-publisher`, `--role-admin` or `--allow` flag per item. See [auth.md](auth.md) |
 | `DUMPS_GA_ID` | empty | GA4 measurement ID (`G-XXXXXXX`). Empty disables analytics. Anything else is rejected. Starts with consent denied and shows an accept banner (see security.md) |
 | `DUMPS_TRANSPORT` | `ssh` | `ssh` (also the local mode) or `https`. With `https`, `publish` sends the bundle to `DUMPS_ADMIN_ORIGIN` instead of using ssh. See [Publishing over HTTPS](#publishing-over-https) |
-| `DUMPS_HTTPS_HEADERS_FILE` | empty | Path to a file with one HTTP header per line (for example the Cloudflare Access service token pair), sent with every https publish and, when set, with every HTTP request of `dumps verify`. Must be a regular file with mode `0600`. Required with `https`. The value is a path: the secrets never go in the config, in the arguments or in the output of `dumps config` |
+| `DUMPS_HTTPS_HEADERS_FILE` | empty | Path to a file with one HTTP header per line (for example the Cloudflare Access service token pair), sent with every https publish and, when set, with every HTTP request of `dumps verify`. Must be a regular file with mode `0600`. Required with `https` unless `DUMPS_HTTPS_LOGIN` is set. The value is a path: the secrets never go in the config, in the arguments or in the output of `dumps config` |
+| `DUMPS_HTTPS_LOGIN` | empty | `cloudflared` makes an https `publish` use your own Cloudflare Access session instead of a headers file: the CLI asks `cloudflared access token` for it and sends it as `cf-access-token`. Log in first with `cloudflared access login --quiet <DUMPS_ADMIN_ORIGIN>`; with no valid session the CLI stops before sending anything. Cannot be combined with `DUMPS_HTTPS_HEADERS_FILE`, and `dumps verify` does not use it |
 | `DUMPS_PUBLISH` | `off` | `on` adds `--publish` to the `dumpsd serve` command written by `install-dumpsd` and run by `serve-local`, so a service reinstall keeps the HTTPS publish endpoint. See [Publishing over HTTPS](#publishing-over-https). `install-dumpsd` and `rollback-dumpsd` read the value of the destination in use (`--to`): installing with `off` rewrites the unit without `--publish` and the endpoint answers `404` (the CLI warns when the installed unit still has the flag and prints `publish: on|off` at the end), `on` with `DUMPS_ADMIN_ORIGIN` on the same origin as `DUMPS_URL` is refused before anything is replaced, and `rollback-dumpsd` refuses to go back to a binary without `publish-https` while the unit has `--publish`. `serve-local` with `on` exposes the publish endpoint without a login on loopback (the CLI warns), and `DUMPS_SERVICE=none` ignores it |
 | `DUMPS_MACHINE` | `hostname -s` | Name recorded in the manifest and shown in the listing |
 | `DUMPS_CHROME` | auto-detect | Path to the Chrome or Chromium binary used for thumbnails |
@@ -279,7 +280,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only guest-isolation`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 
@@ -372,7 +373,8 @@ With `--static`, there are two listeners. `--listen` serves only `dumps/`, and `
 | Flag | Default | Meaning |
 |------|---------|---------|
 | `--publish` | off | Enable the endpoint. Refused at startup when `--origin` has the same origin as `--base-url` (it compares the two strings, scheme, host and port; it cannot see that two names reach the same place through a proxy). `DUMPS_PUBLISH=on` in the CLI config adds it to the service |
-| `--publish-only` | off | This process answers only `POST /_dumps/api/publish` (and `/healthz`), treats every identity as a publisher and lets each one replace only its own dumps. A new dump is archived, so it stays off the home until an admin unarchives it. Requires `--publish` and an `--auth` with an identity (`access`, `tailscale` or `jwt`), and is refused with `--static`. No CLI key writes it. See [auth.md](auth.md#publish-only-instance) |
+| `--publish-only` | off | This process answers only `POST /_dumps/api/publish` (and `/healthz`), treats every identity as a publisher and lets each one replace only its own dumps. A new dump is archived, so it stays off the home until an admin unarchives it. The page runs in an isolated origin. Requires `--guest-authors`, `--publish` and an `--auth` with an identity (`access`, `tailscale` or `jwt`), and is refused with `--static`. No CLI key writes it. See [auth.md](auth.md#publish-only-instance) |
+| `--guest-authors` | empty | JSON file from identity to footer name. Required with `--publish-only` and refused without it. See [auth.md](auth.md#publish-only-instance) |
 | `--publish-max-bytes` | 67108864 (64 MiB) | Limit of the whole upload body (compressed). Over it: `413` |
 | `--publish-max-unpacked` | 268435456 (256 MiB) | Limit of the decompressed bytes. Over it: `413` |
 | `--publish-max-files` | 5000 | Limit of files and folders in the bundle. Over it: `413` |

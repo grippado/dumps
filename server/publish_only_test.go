@@ -16,7 +16,16 @@ func newPublishOnly(t *testing.T) (*server, string) {
 	t.Helper()
 	s, root := newPubServer(t)
 	s.publishOnly = true
+	s.guestAuthors = map[string]string{"ana@example.com": "Ana Souza", "bia@example.com": "Bia Lima", "service:um.access": "Um", "service:dois.access": "Dois"}
+	for i := range 8 {
+		s.guestAuthors[fmt.Sprintf("u%d@example.com", i)] = fmt.Sprintf("Pessoa %d", i)
+	}
 	return s, root
+}
+
+func guestBundle(t *testing.T, html string) []byte {
+	t.Helper()
+	return makeTar(t, tent{name: "index.html", body: html})
 }
 
 func publishAs(t *testing.T, s server, user, id, body string) *httptest.ResponseRecorder {
@@ -34,7 +43,7 @@ func TestPublishOnlyOwnerRepublishes(t *testing.T) {
 		if m := readManifest(t, root, "abc"); m["owner"] != "ana@example.com" {
 			t.Fatalf("owner: %v", m["owner"])
 		}
-		if html, _ := os.ReadFile(filepath.Join(root, "dumps", "abc", "index.html")); !strings.Contains(string(html), step.body) {
+		if html, _ := os.ReadFile(filepath.Join(root, "dumps", "abc", guestFile)); !strings.Contains(string(html), step.body) {
 			t.Fatalf("conteúdo não é o de %q", step.body)
 		}
 	}
@@ -109,7 +118,7 @@ func TestPublishOnlyRaceOnNewID(t *testing.T) {
 	if m := readManifest(t, root, "same"); m["owner"] != fmt.Sprintf("u%d@example.com", winner) {
 		t.Fatalf("owner %v, vencedor %d", m["owner"], winner)
 	}
-	if html, _ := os.ReadFile(filepath.Join(root, "dumps", "same", "index.html")); !strings.Contains(string(html), fmt.Sprintf("versao-%d.", winner)) {
+	if html, _ := os.ReadFile(filepath.Join(root, "dumps", "same", guestFile)); !strings.Contains(string(html), fmt.Sprintf("versao-%d.", winner)) {
 		t.Fatal("conteúdo não é o do vencedor")
 	}
 	noStagingLeft(t, root)
@@ -146,7 +155,7 @@ func TestPublishOnlyServiceTokenOwnsItsDumps(t *testing.T) {
 	s.auth = accessAuth{testVerifier(t, kp)}
 	send := func(name string) int {
 		tok := kp.token(t, func(h, c map[string]any) { delete(c, "email"); c["common_name"] = name })
-		b, ct := mpBody(t, basicFields("abc"), basicBundle(t), nil)
+		b, ct := mpBody(t, basicFields("abc"), guestBundle(t, "<p>oi</p>"), nil)
 		r := httptest.NewRequest(http.MethodPost, apiPrefix+"publish", b)
 		r.Header.Set("Content-Type", ct)
 		r.Header.Set("Origin", testOrigin)
@@ -170,8 +179,10 @@ func TestPublishOnlyServiceTokenOwnsItsDumps(t *testing.T) {
 
 func TestPublishOnlyServeFlags(t *testing.T) {
 	access := []string{"--auth", "access", "--team", "t.example", "--aud", "a"}
+	names := filepath.Join(t.TempDir(), "names.json")
+	os.WriteFile(names, []byte(`{"ana@example.com":"Ana Souza"}`), 0o600)
 	serve := func(parts ...[]string) (int, string) {
-		args := []string{"serve", "--base-url", "https://dumps.example.com", "--origin", "https://admin.example.com", "--root", t.TempDir(), "--listen", busyAddr(t), "--publish-only"}
+		args := []string{"serve", "--guest-authors", names, "--base-url", "https://dumps.example.com", "--origin", "https://admin.example.com", "--root", t.TempDir(), "--listen", busyAddr(t), "--publish-only"}
 		for _, p := range parts {
 			args = append(args, p...)
 		}
@@ -227,7 +238,7 @@ func TestPublishOnlyNewDumpsStartOffTheHome(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, root := newPublishOnly(t)
 			s.publishOnly = tc.guest
-			w := publishOnce(t, s, tc.fields, basicBundle(t), nil)
+			w := publishOnce(t, s, tc.fields, guestBundle(t, "<p>oi</p>"), nil)
 			if w.Code != 200 {
 				t.Fatalf("%d %s", w.Code, w.Body.String())
 			}
@@ -238,7 +249,11 @@ func TestPublishOnlyNewDumpsStartOffTheHome(t *testing.T) {
 			if got := onHome(t, root, id); got == tc.archived {
 				t.Fatalf("na home: %v", got)
 			}
-			if !exists(filepath.Join(root, "dumps", id, "index.html")) {
+			page := "index.html"
+			if tc.guest {
+				page = guestFile
+			}
+			if !exists(filepath.Join(root, "dumps", id, page)) {
 				t.Fatal("o link direto precisa continuar no ar")
 			}
 		})
@@ -267,7 +282,7 @@ func TestPublishOnlyUpdateKeepsVisibility(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatalf("%s: %d", body, w.Code)
 		}
-		if html, _ := os.ReadFile(filepath.Join(root, "dumps", "abc", "index.html")); !strings.Contains(string(html), body) {
+		if html, _ := os.ReadFile(filepath.Join(root, "dumps", "abc", guestFile)); !strings.Contains(string(html), body) {
 			t.Fatalf("%s: conteúdo não mudou", body)
 		}
 		if got := readManifest(t, root, "abc")["archived"]; got != archived {

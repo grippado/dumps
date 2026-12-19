@@ -57,6 +57,7 @@ Archived dumps are hidden from the home but are readable by anyone who can reach
 | The client forges `url`, `version`, `bytes`, `created`, `machine` or `publisher` | They are not accepted: unknown keys in `fields` are a `400`, and the server derives them |
 | A publish is attributed to nobody | The identity the login mode returned is recorded as `publisher` in the manifest; an empty identity is refused with `403`. For Access service tokens the email claim is empty, so `service:<common_name>` is used |
 | macOS `tar` adds `._*` AppleDouble files or `.DS_Store` | The server refuses them with a hint, and the CLI leaves them out (`COPYFILE_DISABLE=1`) |
+| The Access session leaks | With `DUMPS_HTTPS_LOGIN=cloudflared` the token goes from `cloudflared` to a `0600` file in a temporary folder that is removed at the end. It is never printed or passed as an argument |
 | The credential file leaks | It is only read by `curl`, through a path in `DUMPS_HTTPS_HEADERS_FILE`; the CLI refuses it unless its mode is `0600`, and the value never appears in the arguments or in `dumps config` |
 
 Three limits to know. Without `--serve-dumps` or `--publish-only`, any identity the login mode accepts can overwrite any existing id, and `publisher` then names the last uploader. The only CSRF defense on this endpoint is the exact `Origin` check (plus the login), and the startup refusal compares only the `--origin` and `--base-url` strings, so it cannot detect two names that reach the same origin through a proxy. Service tokens are recorded as `service:<common_name>`, and a request with no identity is refused. `DUMPS_PUBLISH=on` keeps the flag when `install-dumpsd` rewrites the service; leave it off wherever publishing over ssh only is the policy.
@@ -65,9 +66,15 @@ A publisher is trusted with the content of the dump: the injected bar and footer
 
 ### Publishing for a guest
 
-`--publish-only` ([auth.md](auth.md#publish-only-instance)) removes the admin actions and the overwrite of other people's dumps. It does not make the guest's content safe:
+`--publish-only` ([auth.md](auth.md#publish-only-instance)) removes the admin actions and the overwrite of other people's dumps. Guest pages run their JavaScript in an opaque origin, apart from your dumps:
 
-- A guest publishes any HTML and JavaScript on your dumps origin, live at once. A new dump sent through this instance stays off the home until an admin unarchives it (an ssh publish does not follow this rule), but that is not access control: anyone with the link can open it. See the next section.
+- The response carries `Content-Security-Policy: sandbox allow-scripts ...` without `allow-same-origin`. Scripts, CDN libraries, forms, downloads and popups work, but the page cannot read cookies, storage or the HTML of other dumps, and cannot register a service worker. The server adds an in-memory `localStorage`, `sessionStorage` and `document.cookie` before the guest's code, so pages that use them run, but nothing survives a reload. IndexedDB is not available, and a `fetch` sends `Origin: null`.
+- The header and the `text/html` type come from the same Caddy block, and the file on disk is `.txt`. Any path that misses the block gets plain text or a `404`, not a page. A proxy or CDN in front must keep the header and respect `Cache-Control: no-store`. If you serve `dumps/` with something other than `deploy/Caddyfile`, do not map `dumps-guest.txt` to HTML without the same header.
+- The footer name comes from `--guest-authors`, never from the upload. The bar and footer are still part of the guest's document, so its CSS or JavaScript can move, hide or imitate them, and the page can navigate elsewhere, like any web page. Treat the footer as attribution, not as proof.
+- A page goes live at once. A new dump sent through this instance stays off the home until an admin unarchives it (an ssh publish does not follow this rule), but that is not access control: anyone with the link can open it.
+- Isolation starts with a binary that lists `guest-isolation` in `dumpsd capabilities`. Guest dumps published by an older `--publish-only` are plain `index.html` files with no isolation: have the guest publish them again, or remove them. To roll back, stop the publish-only process. Do not run it on an older binary.
+- Only Caddy with the `@guest` block serves guest pages. `dumpsd --static` and `--serve-dumps` answer `404` for them.
+- `dumps pull` refuses a guest page, because it has no `index.html`.
 - A guest can reserve any free id. Publishing over it by ssh keeps the guest as the owner, so the guest can replace that page later. Remove the dump first if you want the id back.
 - The `404` on a taken id reveals that the id exists.
 - There is no quota per identity, only the `--publish-max-*` limits per upload.
@@ -75,7 +82,7 @@ A publisher is trusted with the content of the dump: the injected bar and footer
 
 ## Third-party HTML shares your origin
 
-Every dump is served from the same origin, for example `https://dumps.example.com`. Scripts in one dump can read the cookies and `localStorage` of every other dump on that host (the home keeps the view preference in `localStorage`, for example), and can fetch their files. The injected bar also sets a small `dumps_tip` cookie there. A malicious dump can also pass as one of your pages (the bar and footer are injected HTML, not a security boundary), and a bad reputation can reach the whole domain.
+Except for the guest pages above, every dump is served from the same origin, for example `https://dumps.example.com`. Scripts in one dump can read the cookies and `localStorage` of every other dump on that host (the home keeps the view preference in `localStorage`, for example), and can fetch their files. The injected bar also sets a small `dumps_tip` cookie there. A malicious dump can also pass as one of your pages (the bar and footer are injected HTML, not a security boundary), and a bad reputation can reach the whole domain.
 
 The admin lives on another hostname and its API requires an exact `Origin`, so a malicious dump cannot trigger the admin by itself. Still, if the admin hostname is a subdomain of the same registrable domain as the dumps, cookies set on the parent domain can interfere.
 
