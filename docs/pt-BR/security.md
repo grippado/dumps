@@ -73,7 +73,7 @@ O `--publish-only` ([auth.md](auth.md#instância-só-de-publicação)) tira as a
 - O nome do rodapé vem de `--guest-authors`, nunca do envio. A barra e o rodapé continuam no documento do convidado, então o CSS ou o JavaScript dele pode movê-los, escondê-los ou imitá-los, e a página pode navegar para outro lugar, como qualquer página web. Trate o rodapé como atribuição, não como prova.
 - A página entra no ar na hora. Um dump novo enviado por esta instância fica fora da home até um admin desarquivar (um publish por ssh não segue essa regra), mas isso não é controle de acesso: quem tem o link consegue abrir.
 - O isolamento começa com um binário que lista `guest-isolation` no `dumpsd capabilities`. Dumps de convidado publicados por um `--publish-only` antigo são `index.html` comuns, sem isolamento: peça ao convidado para publicar de novo ou apague-os. Para voltar atrás, pare o processo só de publicação. Não o rode com um binário mais antigo.
-- Só o Caddy com o bloco `@guest` serve páginas de convidado. `dumpsd --static` e `--serve-dumps` respondem `404` para elas.
+- Só o Caddy com o bloco `@guest` serve páginas de convidado. Com `dumpsd --static` ou `--serve-dumps` a página dá `404`, e o `--static` devolve o arquivo bruto como texto puro.
 - O `dumps pull` recusa uma página de convidado, porque ela não tem `index.html`.
 - O convidado pode reservar qualquer id livre. Publicar sobre ele por ssh mantém o convidado como dono, então ele pode substituir essa página depois. Apague o dump antes se quiser o id de volta.
 - O `404` num id ocupado revela que o id existe.

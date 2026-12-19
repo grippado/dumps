@@ -73,7 +73,7 @@ A publisher is trusted with the content of the dump: the injected bar and footer
 - The footer name comes from `--guest-authors`, never from the upload. The bar and footer are still part of the guest's document, so its CSS or JavaScript can move, hide or imitate them, and the page can navigate elsewhere, like any web page. Treat the footer as attribution, not as proof.
 - A page goes live at once. A new dump sent through this instance stays off the home until an admin unarchives it (an ssh publish does not follow this rule), but that is not access control: anyone with the link can open it.
 - Isolation starts with a binary that lists `guest-isolation` in `dumpsd capabilities`. Guest dumps published by an older `--publish-only` are plain `index.html` files with no isolation: have the guest publish them again, or remove them. To roll back, stop the publish-only process. Do not run it on an older binary.
-- Only Caddy with the `@guest` block serves guest pages. `dumpsd --static` and `--serve-dumps` answer `404` for them.
+- Only Caddy with the `@guest` block serves guest pages. With `dumpsd --static` or `--serve-dumps` the page is a `404`, and `--static` returns the raw file as plain text.
 - `dumps pull` refuses a guest page, because it has no `index.html`.
 - A guest can reserve any free id. Publishing over it by ssh keeps the guest as the owner, so the guest can replace that page later. Remove the dump first if you want the id back.
 - The `404` on a taken id reveals that the id exists.
