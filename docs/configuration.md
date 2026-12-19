@@ -279,7 +279,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 
@@ -372,6 +372,7 @@ With `--static`, there are two listeners. `--listen` serves only `dumps/`, and `
 | Flag | Default | Meaning |
 |------|---------|---------|
 | `--publish` | off | Enable the endpoint. Refused at startup when `--origin` has the same origin as `--base-url` (it compares the two strings, scheme, host and port; it cannot see that two names reach the same place through a proxy). `DUMPS_PUBLISH=on` in the CLI config adds it to the service |
+| `--publish-only` | off | This process answers only `POST /_dumps/api/publish` (and `/healthz`), treats every identity as a publisher and lets each one replace only its own dumps. Requires `--publish` and an `--auth` with an identity (`access`, `tailscale` or `jwt`), and is refused with `--static`. No CLI key writes it. See [auth.md](auth.md#publish-only-instance) |
 | `--publish-max-bytes` | 67108864 (64 MiB) | Limit of the whole upload body (compressed). Over it: `413` |
 | `--publish-max-unpacked` | 268435456 (256 MiB) | Limit of the decompressed bytes. Over it: `413` |
 | `--publish-max-files` | 5000 | Limit of files and folders in the bundle. Over it: `413` |
@@ -387,11 +388,11 @@ The server never takes `version`, `url`, `bytes`, `created`, `updated`, `machine
 
 The answer is `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` means the instance has no bar yet. 
 
-Statuses: `200` published, `400` bad bundle or fields, `403` login, identity or `Origin` refused, `404` `--publish` is off, `405` not a `POST`, `408` upload too slow or over the total time, `409` no bar installed yet, `413` over a size limit, `415` not `multipart/form-data`, `500` server failure (also when the response writer cannot apply per-request deadlines, in which case nothing is published), `503` with `Retry-After: 5` when four publishes are already running.
+Statuses: `200` published, `400` bad bundle or fields, `403` login, identity or `Origin` refused, `404` `--publish` is off, or the id exists and is not yours (`--serve-dumps`, `--publish-only`), `405` not a `POST`, `408` upload too slow or over the total time, `409` no bar installed yet, `413` over a size limit, `415` not `multipart/form-data`, `500` server failure (also when the response writer cannot apply per-request deadlines, in which case nothing is published), `503` with `Retry-After: 5` when four publishes are already running.
 
 The bundle is extracted outside the lock into a per-request folder, and the swap into `dumps/<id>` runs under one lock acquisition, so two uploads of the same id serialise and the last one wins as a whole. The HTTPS publish stages under its own names (`dumps-staging/.pub-<id>` and its `.tmp` files), so it never touches the staging of an ssh publish of the same id.
 
-Any identity the login mode accepts can overwrite any existing id: there is no per-dump ownership, and `publisher` becomes whoever uploaded last.
+Without `--serve-dumps` or `--publish-only`, any identity the login mode accepts can overwrite any existing id: there is no per-dump ownership, and `publisher` becomes whoever uploaded last.
 
 ## Makefile
 

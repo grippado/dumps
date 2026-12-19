@@ -108,7 +108,21 @@ Cada flag é repetível, e cada valor é um e-mail (`ada@example.com`, comparado
 - O papel é conferido depois do login, do método e do `Origin`. Quem não tem o papel recebe `403`, e o log diz qual papel faltou. O `404` de ação desconhecida e o `415` do endpoint de publicação só vêm depois da checagem de papel.
 - `--jwt-issuer`, `--jwt-audience`, `--jwt-jwks-url`, `--hd`, `--jwt-header`, `--jwt-alg`, `--jwt-groups-claim`, `--role-publisher` e `--role-admin` são recusadas sempre que passadas, com qualquer outro `--auth`, para que uma lista de papéis nunca seja ignorada em silêncio.
 
-Os outros modos não têm papéis: toda identidade que eles aceitam é admin e publicador, como antes.
+Os outros modos não têm papéis: toda identidade que eles aceitam é admin e publicador, como antes. A exceção é o `--publish-only`, abaixo.
+
+### Instância só de publicação
+
+O `dumpsd serve --publish --publish-only` serve para deixar alguém publicar sem virar admin. Rode-o como um segundo processo sobre o mesmo `--root`, com porta própria, hostname próprio no `--origin` e login próprio (no `access`, uma aplicação separada do Access, portanto outro `--aud`). O seu processo principal continua como está.
+
+```text
+dumpsd serve --listen 127.0.0.1:8092 --base-url <url dos dumps> --origin <url de publicação> \
+  --auth access --team <host> --aud <aud da aplicação de publicação> --publish --publish-only
+```
+
+- Só existem `POST /_dumps/api/publish` e `GET /healthz`. Qualquer outro caminho responde `404` antes do login, inclusive `archive`, `unarchive`, `title` e `delete`.
+- Toda identidade é publicador, nunca admin, seja qual for o modo de login. Com `jwt`, o papel de publicador continua exigido.
+- Um dump novo grava a identidade como `owner`. Publicar sobre um id existente só funciona para o dono; qualquer outra pessoa, ou um dump sem dono, recebe o mesmo `404` e nada muda.
+- Um service token é a identidade `service:<common_name>`. Trocar o token muda a identidade, e a nova não é dona dos dumps antigos.
 
 ## none
 

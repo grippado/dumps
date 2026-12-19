@@ -278,7 +278,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` imprime `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e o `dumps pull` exige também `unprepare`. Os dois terminam com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
+`capabilities` imprime `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e o `dumps pull` exige também `unprepare`. Os dois terminam com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
 
 ### render
 
@@ -371,6 +371,7 @@ O `POST /_dumps/api/publish` fica desligado, a não ser que o `serve` suba com `
 | Flag | Padrão | Significado |
 |------|--------|-------------|
 | `--publish` | desligada | Liga o endpoint. Recusada na partida quando `--origin` tem a mesma origem que `--base-url` (compara as duas strings, esquema, host e porta; não enxerga dois nomes que chegam ao mesmo lugar por um proxy). `DUMPS_PUBLISH=on` na config do CLI a acrescenta ao serviço |
+| `--publish-only` | desligada | Este processo responde só `POST /_dumps/api/publish` (e `/healthz`), trata toda identidade como publicador e deixa cada uma substituir só os próprios dumps. Exige `--publish` e um `--auth` com identidade (`access`, `tailscale` ou `jwt`), e é recusada com `--static`. Nenhuma chave do CLI a escreve. Veja [auth.md](auth.md#instância-só-de-publicação) |
 | `--publish-max-bytes` | 67108864 (64 MiB) | Limite do corpo inteiro do upload (comprimido). Acima: `413` |
 | `--publish-max-unpacked` | 268435456 (256 MiB) | Limite dos bytes descomprimidos. Acima: `413` |
 | `--publish-max-files` | 5000 | Limite de arquivos e pastas no pacote. Acima: `413` |
@@ -386,11 +387,11 @@ O servidor nunca lê `version`, `url`, `bytes`, `created`, `updated`, `machine` 
 
 A resposta é `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` significa que a instância ainda não tem a barra. 
 
-Status: `200` publicado, `400` pacote ou campos inválidos, `403` login, identidade ou `Origin` recusados, `404` `--publish` desligado, `405` não é `POST`, `408` upload lento demais ou acima do tempo total, `409` ainda sem barra instalada, `413` acima de um limite de tamanho, `415` não é `multipart/form-data`, `500` falha do servidor (também quando o response writer não aplica prazos por pedido, caso em que nada é publicado), `503` com `Retry-After: 5` quando já há quatro publicações em andamento.
+Status: `200` publicado, `400` pacote ou campos inválidos, `403` login, identidade ou `Origin` recusados, `404` `--publish` desligado, ou o id existe e não é seu (`--serve-dumps`, `--publish-only`), `405` não é `POST`, `408` upload lento demais ou acima do tempo total, `409` ainda sem barra instalada, `413` acima de um limite de tamanho, `415` não é `multipart/form-data`, `500` falha do servidor (também quando o response writer não aplica prazos por pedido, caso em que nada é publicado), `503` com `Retry-After: 5` quando já há quatro publicações em andamento.
 
 O pacote é extraído fora do lock, numa pasta própria de cada pedido, e a troca para `dumps/<id>` roda numa única aquisição do lock: dois uploads do mesmo id se serializam e o último vence inteiro. O publish HTTPS usa nomes de staging próprios (`dumps-staging/.pub-<id>` e seus `.tmp`), então nunca mexe no staging de um publish ssh do mesmo id.
 
-Qualquer identidade que o modo de login aceite pode sobrescrever qualquer id existente: não há dono por dump, e o `publisher` passa a ser quem enviou por último.
+Sem `--serve-dumps` nem `--publish-only`, qualquer identidade que o modo de login aceite pode sobrescrever qualquer id existente: não há dono por dump, e o `publisher` passa a ser quem enviou por último.
 
 ## Makefile
 
