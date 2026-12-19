@@ -532,7 +532,7 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 			}
 		}
 	}
-	if f.Hidden {
+	if f.Hidden || (s.publishOnly && prev == nil) {
 		archived = true
 	}
 	source := f.Source

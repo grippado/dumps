@@ -122,6 +122,7 @@ dumpsd serve --listen 127.0.0.1:8092 --base-url <dumps url> --origin <publish ur
 - Only `POST /_dumps/api/publish` and `GET /healthz` exist. Every other path answers `404` before the login, including `archive`, `unarchive`, `title` and `delete`.
 - Every identity is a publisher, never an admin, whatever the login mode says. With `jwt`, the publisher role is still required.
 - A new dump records the identity as `owner`. Publishing over an existing id works only for its owner; anyone else, or a dump with no owner, gets the same `404` and nothing changes.
+- A new dump starts off the home, with or without `--hidden`: the server archives it. An admin puts it on the home with `dumps unarchive <id>` or from the listing of the main process. Publishing again keeps the state the dump has, so a dump already on the home stays there, unless the guest passes `--hidden`. Off the home is not private: anyone with the link can open the dump.
 - A service token is the identity `service:<common_name>`. Replacing the token changes the identity, and the new one does not own the old dumps.
 
 ## none

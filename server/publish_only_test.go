@@ -195,3 +195,101 @@ func TestPublishOnlyServeFlags(t *testing.T) {
 		t.Fatalf("capabilities: %q", out)
 	}
 }
+
+func onHome(t *testing.T, root, id string) bool {
+	t.Helper()
+	html, err := os.ReadFile(filepath.Join(root, "dumps", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Contains(string(html), `href="/`+id+`/"`)
+}
+
+func TestPublishOnlyNewDumpsStartOffTheHome(t *testing.T) {
+	hidden := func(v bool) map[string]any {
+		f := basicFields("abc")
+		f["hidden"] = v
+		return f
+	}
+	for name, tc := range map[string]struct {
+		guest    bool
+		fields   map[string]any
+		archived bool
+	}{
+		"convidado sem o campo":      {true, basicFields("abc"), true},
+		"convidado com false":        {true, hidden(false), true},
+		"convidado com true":         {true, hidden(true), true},
+		"convidado sem id":           {true, basicFields(""), true},
+		"sem a flag, sem o campo":    {false, basicFields("abc"), false},
+		"sem a flag, com true":       {false, hidden(true), true},
+		"sem a flag, id do servidor": {false, basicFields(""), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, root := newPublishOnly(t)
+			s.publishOnly = tc.guest
+			w := publishOnce(t, s, tc.fields, basicBundle(t), nil)
+			if w.Code != 200 {
+				t.Fatalf("%d %s", w.Code, w.Body.String())
+			}
+			id, _ := decode(t, w)["id"].(string)
+			if got := readManifest(t, root, id)["archived"]; got != tc.archived {
+				t.Fatalf("archived: %v", got)
+			}
+			if got := onHome(t, root, id); got == tc.archived {
+				t.Fatalf("na home: %v", got)
+			}
+			if !exists(filepath.Join(root, "dumps", id, "index.html")) {
+				t.Fatal("o link direto precisa continuar no ar")
+			}
+		})
+	}
+}
+
+func TestPublishOnlyOwnerReadPublisherKeepsDefault(t *testing.T) {
+	s, root := newPubServer(t)
+	s.ownerRead = true
+	s.auth = userAuth{principal{user: "ana@example.com", publisher: true}}
+	if w := ownerPublish(t, s, "abc"); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	if got := readManifest(t, root, "abc")["archived"]; got != false {
+		t.Fatalf("archived: %v", got)
+	}
+}
+
+func TestPublishOnlyUpdateKeepsVisibility(t *testing.T) {
+	s, root := newPublishOnly(t)
+	step := func(body string, hide, archived bool) {
+		t.Helper()
+		f := basicFields("abc")
+		f["hidden"] = hide
+		w := publishOnce(t, s, f, makeTar(t, tent{name: "index.html", body: "<html><body>" + body + "</body></html>"}), nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d", body, w.Code)
+		}
+		if html, _ := os.ReadFile(filepath.Join(root, "dumps", "abc", "index.html")); !strings.Contains(string(html), body) {
+			t.Fatalf("%s: conteúdo não mudou", body)
+		}
+		if got := readManifest(t, root, "abc")["archived"]; got != archived {
+			t.Fatalf("%s: archived %v", body, got)
+		}
+		if got := onHome(t, root, "abc"); got == archived {
+			t.Fatalf("%s: na home %v", body, got)
+		}
+	}
+	step("novo", false, true)
+	step("ainda oculto", false, true)
+	if err := s.setField("abc", func(m manifest) { m["archived"] = false }); err != nil {
+		t.Fatal(err)
+	}
+	step("visivel", false, false)
+	step("oculto a pedido", true, true)
+	if err := s.setField("abc", func(m manifest) { delete(m, "archived") }); err != nil {
+		t.Fatal(err)
+	}
+	step("manifest antigo sem o campo", false, false)
+	if err := s.remove("abc", false); err != nil {
+		t.Fatal(err)
+	}
+	step("recriado", false, true)
+}

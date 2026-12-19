@@ -1172,7 +1172,9 @@ publish_https() {
           die 4 "o envio para $ADMIN_ORIGIN passou de 900s (curl saiu com 28); estado incerto, confira a listagem em $LIST_URL" ;;
         *) die 4 "a conexão com $ADMIN_ORIGIN caiu durante o envio (curl saiu com $rc); estado incerto, confira a listagem em $LIST_URL" ;;
       esac ;;
-    404) die 4 "o servidor não aceita publicação por HTTPS neste endereço: ligue serve --publish no dumpsd e confira DUMPS_ADMIN_ORIGIN" ;;
+    404)
+      [[ -n "$id" ]] || die 4 "o servidor não aceita publicação por HTTPS neste endereço: ligue serve --publish no dumpsd e confira DUMPS_ADMIN_ORIGIN"
+      die 4 "o servidor respondeu 404 e nada mudou no ar: o id '$id' não está disponível para esta credencial, ou este endereço não aceita publicação por HTTPS. Use outro --id ou publique sem --id; se o erro continuar, confira DUMPS_ADMIN_ORIGIN e se o dumpsd roda com serve --publish" ;;
     415) die 4 "o dumpsd do servidor é antigo e não tem a publicação por HTTPS; rode: dumps install-dumpsd${DEST:+ --to $DEST}" ;;
     401|403) die 4 "o servidor recusou a credencial ou a origem (${msg:-sem detalhe}); confira DUMPS_HTTPS_HEADERS_FILE e se DUMPS_ADMIN_ORIGIN é igual ao --origin do dumpsd" ;;
     409) die 4 "o servidor ainda não tem a barra instalada (dumps/_/dumps-bar.js). Um destino só https não instala a barra, e o install-dumpsd também não: faça um publish por ssh, com um segundo destino ssh da mesma instância" ;;

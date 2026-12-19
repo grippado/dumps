@@ -81,7 +81,7 @@ Exit codes: 0 published, 1 validation or a local failure (including `curl` faili
 |--------|------------------------|
 | 200 | Published. The URL must start with `DUMPS_URL/` |
 | 401, 403 | Credential or `Origin` refused |
-| 404 | `--publish` is not on at that address |
+| 404 | Without `--id`: `--publish` is not on at that address. With `--id`: either that, or the id is not available to this credential. The server answers both the same way, so the message names both |
 | 408 | The upload was too slow or hit the total time |
 | 409 | The instance has no bar yet |
 | 413 | Over the size limits |
@@ -372,7 +372,7 @@ With `--static`, there are two listeners. `--listen` serves only `dumps/`, and `
 | Flag | Default | Meaning |
 |------|---------|---------|
 | `--publish` | off | Enable the endpoint. Refused at startup when `--origin` has the same origin as `--base-url` (it compares the two strings, scheme, host and port; it cannot see that two names reach the same place through a proxy). `DUMPS_PUBLISH=on` in the CLI config adds it to the service |
-| `--publish-only` | off | This process answers only `POST /_dumps/api/publish` (and `/healthz`), treats every identity as a publisher and lets each one replace only its own dumps. Requires `--publish` and an `--auth` with an identity (`access`, `tailscale` or `jwt`), and is refused with `--static`. No CLI key writes it. See [auth.md](auth.md#publish-only-instance) |
+| `--publish-only` | off | This process answers only `POST /_dumps/api/publish` (and `/healthz`), treats every identity as a publisher and lets each one replace only its own dumps. A new dump is archived, so it stays off the home until an admin unarchives it. Requires `--publish` and an `--auth` with an identity (`access`, `tailscale` or `jwt`), and is refused with `--static`. No CLI key writes it. See [auth.md](auth.md#publish-only-instance) |
 | `--publish-max-bytes` | 67108864 (64 MiB) | Limit of the whole upload body (compressed). Over it: `413` |
 | `--publish-max-unpacked` | 268435456 (256 MiB) | Limit of the decompressed bytes. Over it: `413` |
 | `--publish-max-files` | 5000 | Limit of files and folders in the bundle. Over it: `413` |
@@ -384,7 +384,7 @@ The request is `multipart/form-data` with these parts, each at most once:
 - `content`: the `tar.gz`. It must have a regular `index.html` at the root. Only regular files and folders are accepted: symlinks, hardlinks, devices, fifos, absolute paths, `..`, and entries named `.DS_Store`, `.git` or starting with `._` are refused with `400`. Modes are normalised to `0644` and `0755`. For `kind` `file` the bundle must hold only `index.html`.
 - `thumb`: optional JPEG, up to 2 MiB.
 
-The server never takes `version`, `url`, `bytes`, `created`, `updated`, `machine` or `publisher` from the request (sending them is a `400`). It derives them, plus the id when `id` is absent (10 characters of `a-z2-7`), and merges `created`, `archived`, `title_locked` and `source` from the previous manifest the same way `dumps publish` does. The bar version is the hash of the bar file already installed. `machine` is `https`. `publisher` is the identity the login mode returned: the email of the Access token, `service:<common_name>` for a service token, or the Tailscale login. A request with no usable identity is refused with `403`.
+The server never takes `version`, `url`, `bytes`, `created`, `updated`, `machine` or `publisher` from the request (sending them is a `400`). It derives them, plus the id when `id` is absent (10 characters of `a-z2-7`), and merges `created`, `archived`, `title_locked` and `source` from the previous manifest the same way `dumps publish` does. With `--publish-only`, a dump with no previous manifest is archived whatever `hidden` says. The bar version is the hash of the bar file already installed. `machine` is `https`. `publisher` is the identity the login mode returned: the email of the Access token, `service:<common_name>` for a service token, or the Tailscale login. A request with no usable identity is refused with `403`.
 
 The answer is `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` means the instance has no bar yet. 
 
