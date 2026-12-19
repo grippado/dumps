@@ -497,7 +497,8 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 			return "", "", 0, errors.New("sem id livre")
 		}
 	}
-	if s.ownerRead && f.ID != "" && (exists(j("dumps", id)) || exists(j("dumps-meta", id+".json"))) && !s.mayRead(who, id) {
+	owned := s.ownerRead || s.publishOnly
+	if owned && f.ID != "" && (exists(j("dumps", id)) || exists(j("dumps-meta", id+".json"))) && !s.mayRead(who, id) {
 		return "", "", 0, apiError{http.StatusNotFound, "não encontrado"}
 	}
 	var prev manifest
@@ -560,7 +561,7 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 		"bar": barOn, "footer": footer, "authors": items, "thumb": hasThumb, "archived": archived,
 		"title_locked": titleLocked, "source": source, "publisher": publisher,
 	}
-	if s.ownerRead {
+	if owned {
 		if o := ownerForPublish(prev, publisher); o != "" {
 			m["owner"] = o
 		}

@@ -43,7 +43,8 @@ type server struct {
 	publish publishConfig
 	now     func() time.Time
 
-	ownerRead bool
+	ownerRead   bool
+	publishOnly bool
 }
 
 const (
@@ -73,6 +74,7 @@ func serveCmd(args []string) int {
 	serveDumps := fs.Bool("serve-dumps", false, "")
 	adminListen := fs.String("admin-listen", "", "")
 	publishOn := fs.Bool("publish", false, "")
+	publishOnly := fs.Bool("publish-only", false, "")
 	pub := defaultPublishConfig()
 	fs.Int64Var(&pub.maxBody, "publish-max-bytes", pub.maxBody, "")
 	fs.Int64Var(&pub.maxUnpacked, "publish-max-unpacked", pub.maxUnpacked, "")
@@ -135,6 +137,10 @@ func serveCmd(args []string) int {
 			return 1
 		}
 	}
+	if *publishOnly && (!*publishOn || *static || *authMode == "none") {
+		fmt.Fprintln(os.Stderr, "erro: --publish-only exige --publish e um --auth com identidade (access, tailscale ou jwt), e não combina com --static")
+		return 1
+	}
 	if *serveDumps && (*authMode != "jwt" || !*static) {
 		fmt.Fprintln(os.Stderr, "erro: --serve-dumps exige --auth jwt e --static; access e tailscale não carregam e-mail verificado e papéis, então não servem dumps/ por dono")
 		return 1
@@ -177,7 +183,7 @@ func serveCmd(args []string) int {
 			newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: rolePublic, logf: log.Printf, ownerRead: *serveDumps}),
 			newSrv(*adminListen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAdmin, logf: log.Printf, publish: pub, ownerRead: *serveDumps}))
 	} else {
-		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf, publish: pub}))
+		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf, publish: pub, publishOnly: *publishOnly}))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
@@ -244,11 +250,18 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if s.publishOnly && r.URL.Path != apiPrefix+"publish" {
+		reply(w, http.StatusNotFound, "não encontrado")
+		return
+	}
 	who, err := identify(s.auth, r)
 	if err != nil {
 		s.logf("negado %s %s: %v", r.Method, r.URL.Path, err)
 		reply(w, http.StatusForbidden, "acesso negado")
 		return
+	}
+	if s.publishOnly {
+		who.admin = false
 	}
 	user := who.user
 	if r.Method != http.MethodPost {

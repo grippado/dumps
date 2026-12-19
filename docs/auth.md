@@ -108,7 +108,21 @@ Each flag is repeatable, and each value is either an email (`ada@example.com`, c
 - The role is checked after the login, the method and the `Origin`. A person without the role gets `403` and the log says which role was missing. The `404` for an unknown action and the `415` of the publish endpoint come only after the role check.
 - `--jwt-issuer`, `--jwt-audience`, `--jwt-jwks-url`, `--hd`, `--jwt-header`, `--jwt-alg`, `--jwt-groups-claim`, `--role-publisher` and `--role-admin` are refused whenever they are passed with any other `--auth`, so a role list is never silently ignored.
 
-The other modes do not have roles: every identity they accept is both admin and publisher, as before.
+The other modes do not have roles: every identity they accept is both admin and publisher, as before. The exception is `--publish-only`, below.
+
+### Publish-only instance
+
+`dumpsd serve --publish --publish-only` is for letting someone publish without making them an admin. Run it as a second process on the same `--root`, with its own port, its own hostname in `--origin` and its own login (for `access`, a separate Access application, so a separate `--aud`). Your main process stays as it is.
+
+```text
+dumpsd serve --listen 127.0.0.1:8092 --base-url <dumps url> --origin <publish url> \
+  --auth access --team <host> --aud <aud of the publish application> --publish --publish-only
+```
+
+- Only `POST /_dumps/api/publish` and `GET /healthz` exist. Every other path answers `404` before the login, including `archive`, `unarchive`, `title` and `delete`.
+- Every identity is a publisher, never an admin, whatever the login mode says. With `jwt`, the publisher role is still required.
+- A new dump records the identity as `owner`. Publishing over an existing id works only for its owner; anyone else, or a dump with no owner, gets the same `404` and nothing changes.
+- A service token is the identity `service:<common_name>`. Replacing the token changes the identity, and the new one does not own the old dumps.
 
 ## none
 
