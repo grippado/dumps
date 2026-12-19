@@ -81,7 +81,7 @@ Códigos de saída: 0 publicado, 1 validação ou falha local (inclusive o `curl
 |--------|-------------------------|
 | 200 | Publicado. A URL precisa começar com `DUMPS_URL/` |
 | 401, 403 | Credencial ou `Origin` recusados |
-| 404 | `--publish` não está ligado nesse endereço |
+| 404 | Sem `--id`: `--publish` não está ligado nesse endereço. Com `--id`: ou isso, ou o id não está disponível para esta credencial. O servidor responde igual nos dois casos, então a mensagem cita os dois |
 | 408 | Upload lento demais ou estourou o tempo total |
 | 409 | A instância ainda não tem a barra |
 | 413 | Acima dos limites de tamanho |
@@ -371,7 +371,7 @@ O `POST /_dumps/api/publish` fica desligado, a não ser que o `serve` suba com `
 | Flag | Padrão | Significado |
 |------|--------|-------------|
 | `--publish` | desligada | Liga o endpoint. Recusada na partida quando `--origin` tem a mesma origem que `--base-url` (compara as duas strings, esquema, host e porta; não enxerga dois nomes que chegam ao mesmo lugar por um proxy). `DUMPS_PUBLISH=on` na config do CLI a acrescenta ao serviço |
-| `--publish-only` | desligada | Este processo responde só `POST /_dumps/api/publish` (e `/healthz`), trata toda identidade como publicador e deixa cada uma substituir só os próprios dumps. Exige `--publish` e um `--auth` com identidade (`access`, `tailscale` ou `jwt`), e é recusada com `--static`. Nenhuma chave do CLI a escreve. Veja [auth.md](auth.md#instância-só-de-publicação) |
+| `--publish-only` | desligada | Este processo responde só `POST /_dumps/api/publish` (e `/healthz`), trata toda identidade como publicador e deixa cada uma substituir só os próprios dumps. Um dump novo é arquivado, então fica fora da home até um admin desarquivar. Exige `--publish` e um `--auth` com identidade (`access`, `tailscale` ou `jwt`), e é recusada com `--static`. Nenhuma chave do CLI a escreve. Veja [auth.md](auth.md#instância-só-de-publicação) |
 | `--publish-max-bytes` | 67108864 (64 MiB) | Limite do corpo inteiro do upload (comprimido). Acima: `413` |
 | `--publish-max-unpacked` | 268435456 (256 MiB) | Limite dos bytes descomprimidos. Acima: `413` |
 | `--publish-max-files` | 5000 | Limite de arquivos e pastas no pacote. Acima: `413` |
@@ -383,7 +383,7 @@ O pedido é `multipart/form-data` com estas partes, cada uma no máximo uma vez:
 - `content`: o `tar.gz`. Precisa ter um `index.html` comum na raiz. Só arquivos comuns e pastas: symlink, hardlink, device, fifo, caminho absoluto, `..` e entradas chamadas `.DS_Store`, `.git` ou começando com `._` são recusados com `400`. Os modos são normalizados para `0644` e `0755`. Com `kind` `file`, o pacote só pode ter o `index.html`.
 - `thumb`: JPEG opcional, até 2 MiB.
 
-O servidor nunca lê `version`, `url`, `bytes`, `created`, `updated`, `machine` nem `publisher` do pedido (enviar é `400`). Ele os deriva, junto do id quando `id` falta (10 caracteres de `a-z2-7`), e mescla `created`, `archived`, `title_locked` e `source` do manifest anterior do mesmo jeito que o `dumps publish`. A versão da barra é o hash do arquivo da barra já instalado. `machine` é `https`. `publisher` é a identidade que o modo de login devolveu: o e-mail do token do Access, `service:<common_name>` num service token, ou o login do Tailscale. Pedido sem identidade utilizável é recusado com `403`.
+O servidor nunca lê `version`, `url`, `bytes`, `created`, `updated`, `machine` nem `publisher` do pedido (enviar é `400`). Ele os deriva, junto do id quando `id` falta (10 caracteres de `a-z2-7`), e mescla `created`, `archived`, `title_locked` e `source` do manifest anterior do mesmo jeito que o `dumps publish`. Com `--publish-only`, um dump sem manifest anterior é arquivado, seja qual for o `hidden`. A versão da barra é o hash do arquivo da barra já instalado. `machine` é `https`. `publisher` é a identidade que o modo de login devolveu: o e-mail do token do Access, `service:<common_name>` num service token, ou o login do Tailscale. Pedido sem identidade utilizável é recusado com `403`.
 
 A resposta é `{"ok":true,"id":"...","url":"...","bytes":N}`. `409` significa que a instância ainda não tem a barra. 
 

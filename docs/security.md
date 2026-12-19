@@ -67,11 +67,11 @@ A publisher is trusted with the content of the dump: the injected bar and footer
 
 `--publish-only` ([auth.md](auth.md#publish-only-instance)) removes the admin actions and the overwrite of other people's dumps. It does not make the guest's content safe:
 
-- A guest publishes any HTML and JavaScript on your dumps origin, live at once and on the home unless it is hidden. See the next section.
+- A guest publishes any HTML and JavaScript on your dumps origin, live at once. A new dump sent through this instance stays off the home until an admin unarchives it (an ssh publish does not follow this rule), but that is not access control: anyone with the link can open it. See the next section.
 - A guest can reserve any free id. Publishing over it by ssh keeps the guest as the owner, so the guest can replace that page later. Remove the dump first if you want the id back.
 - The `404` on a taken id reveals that the id exists.
 - There is no quota per identity, only the `--publish-max-*` limits per upload.
-- A guest cannot archive, rename or delete, not even their own dumps. A dump you archived stays archived when they publish it again.
+- A guest cannot archive, rename or delete, not even their own dumps. A dump you archived stays archived when they publish it again. A dump you put on the home stays on the home, so a later upload by the guest shows there without another review.
 
 ## Third-party HTML shares your origin
 

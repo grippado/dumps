@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -178,5 +179,58 @@ func TestCLIRollbackRefusesPublishUnitWithOldBinary(t *testing.T) {
 	run(env, "rollback-dumpsd")
 	if b, _ := os.ReadFile(filepath.Join(root, "bin", "dumpsd")); !strings.Contains(string(b), "echo old") {
 		t.Fatal("controle: com publish-https no antigo o rollback devia trocar o binário")
+	}
+}
+
+func TestCLIPublishNotFoundMessage(t *testing.T) {
+	for _, bin := range []string{"curl", "jq"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s ausente", bin)
+		}
+	}
+	s, root := newPublishOnly(t)
+	if w := publishAs(t, *s, "bia@example.com", "abc", "da bia"); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	os.MkdirAll(filepath.Join(root, "dumps", "orfao"), 0o755)
+	start := func(enabled bool) string {
+		inst := *s
+		inst.publish.enabled = enabled
+		ts := httptest.NewUnstartedServer(&inst)
+		inst.origin = "http://" + ts.Listener.Addr().String()
+		ts.Start()
+		t.Cleanup(ts.Close)
+		return inst.origin
+	}
+	on, off := start(true), start(false)
+	home := t.TempDir()
+	page := filepath.Join(home, "p.html")
+	os.WriteFile(page, []byte("<html><head><title>T</title></head></html>"), 0o644)
+	headers := filepath.Join(home, "headers")
+	os.WriteFile(headers, []byte("X-Test: 1\n"), 0o600)
+	run := cliRunner(t, home)
+	publish := func(origin string, args ...string) (string, int) {
+		return run([]string{"DUMPS_TRANSPORT=https", "DUMPS_URL=" + testBase, "DUMPS_ADMIN_ORIGIN=" + origin,
+			"DUMPS_HTTPS_HEADERS_FILE=" + headers, "DUMPS_CHROME=/usr/bin/false"}, append([]string{"publish", page}, args...)...)
+	}
+	if out, code := publish(on, "--id", "livre"); code != 0 || !strings.Contains(out, testBase+"/livre/") {
+		t.Fatalf("controle: %d %s", code, out)
+	}
+	neutral := func(origin, id string) string {
+		out, code := publish(origin, "--id", id)
+		if code != 4 || !strings.Contains(out, "'"+id+"' não está disponível") || !strings.Contains(out, "publique sem --id") || !strings.Contains(out, "serve --publish") {
+			t.Fatalf("%s: %d %s", id, code, out)
+		}
+		return strings.ReplaceAll(out, "'"+id+"'", "ID")
+	}
+	foreign := neutral(on, "abc")
+	for name, got := range map[string]string{"pasta órfã": neutral(on, "orfao"), "publish desligado, id ocupado": neutral(off, "abc"), "publish desligado, id livre": neutral(off, "outro")} {
+		if got != foreign {
+			t.Fatalf("%s distinguível do id alheio:\n%s\n%s", name, got, foreign)
+		}
+	}
+	out, code := publish(off)
+	if code != 4 || !strings.Contains(out, "não aceita publicação por HTTPS neste endereço: ligue serve --publish") || strings.Contains(out, "disponível") {
+		t.Fatalf("sem id: %d %s", code, out)
 	}
 }

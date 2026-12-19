@@ -67,11 +67,11 @@ Quem publica tem a confiança do conteúdo do dump: a barra e o rodapé injetado
 
 O `--publish-only` ([auth.md](auth.md#instância-só-de-publicação)) tira as ações de admin e a substituição de dumps alheios. Ele não torna seguro o conteúdo do convidado:
 
-- O convidado publica qualquer HTML e JavaScript na origem dos seus dumps, no ar na hora e na home, a menos que esteja oculto. Veja a próxima seção.
+- O convidado publica qualquer HTML e JavaScript na origem dos seus dumps, no ar na hora. Um dump novo enviado por esta instância fica fora da home até um admin desarquivar (um publish por ssh não segue essa regra), mas isso não é controle de acesso: quem tem o link consegue abrir. Veja a próxima seção.
 - O convidado pode reservar qualquer id livre. Publicar sobre ele por ssh mantém o convidado como dono, então ele pode substituir essa página depois. Apague o dump antes se quiser o id de volta.
 - O `404` num id ocupado revela que o id existe.
 - Não há cota por identidade, só os limites `--publish-max-*` por envio.
-- O convidado não arquiva, não renomeia e não apaga, nem os próprios dumps. Um dump que você arquivou continua arquivado quando ele publica de novo.
+- O convidado não arquiva, não renomeia e não apaga, nem os próprios dumps. Um dump que você arquivou continua arquivado quando ele publica de novo. Um dump que você colocou na home continua na home, então um envio posterior do convidado aparece nela sem nova revisão.
 
 ## HTML de terceiros divide a sua origem
 
