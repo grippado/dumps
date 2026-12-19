@@ -45,6 +45,8 @@ type server struct {
 
 	ownerRead   bool
 	publishOnly bool
+
+	guestAuthors map[string]string
 }
 
 const (
@@ -75,6 +77,7 @@ func serveCmd(args []string) int {
 	adminListen := fs.String("admin-listen", "", "")
 	publishOn := fs.Bool("publish", false, "")
 	publishOnly := fs.Bool("publish-only", false, "")
+	guestAuthorsFile := fs.String("guest-authors", "", "")
 	pub := defaultPublishConfig()
 	fs.Int64Var(&pub.maxBody, "publish-max-bytes", pub.maxBody, "")
 	fs.Int64Var(&pub.maxUnpacked, "publish-max-unpacked", pub.maxUnpacked, "")
@@ -141,6 +144,18 @@ func serveCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, "erro: --publish-only exige --publish e um --auth com identidade (access, tailscale ou jwt), e não combina com --static")
 		return 1
 	}
+	if *publishOnly != (*guestAuthorsFile != "") {
+		fmt.Fprintln(os.Stderr, "erro: --publish-only exige --guest-authors <arquivo JSON identidade: nome>, e --guest-authors só vale com --publish-only")
+		return 1
+	}
+	var guestAuthors map[string]string
+	if *publishOnly {
+		var err error
+		if guestAuthors, err = loadGuestAuthors(*guestAuthorsFile); err != nil {
+			fmt.Fprintln(os.Stderr, "erro: --guest-authors:", err)
+			return 1
+		}
+	}
 	if *serveDumps && (*authMode != "jwt" || !*static) {
 		fmt.Fprintln(os.Stderr, "erro: --serve-dumps exige --auth jwt e --static; access e tailscale não carregam e-mail verificado e papéis, então não servem dumps/ por dono")
 		return 1
@@ -183,7 +198,7 @@ func serveCmd(args []string) int {
 			newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: rolePublic, logf: log.Printf, ownerRead: *serveDumps}),
 			newSrv(*adminListen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAdmin, logf: log.Printf, publish: pub, ownerRead: *serveDumps}))
 	} else {
-		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf, publish: pub, publishOnly: *publishOnly}))
+		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf, publish: pub, publishOnly: *publishOnly, guestAuthors: guestAuthors}))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()

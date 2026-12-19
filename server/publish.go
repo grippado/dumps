@@ -295,6 +295,11 @@ func (s *server) servePublish(w http.ResponseWriter, r *http.Request, who princi
 		reply(w, http.StatusForbidden, "publicador não identificado")
 		return
 	}
+	if s.publishOnly && s.guestAuthors[normalizeOwner(user)] == "" {
+		s.logf("publish negado a %s: identidade sem nome em --guest-authors", user)
+		reply(w, http.StatusForbidden, "publicador sem nome configurado no servidor")
+		return
+	}
 	mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "multipart/form-data" || params["boundary"] == "" {
 		reply(w, http.StatusUnsupportedMediaType, "envie multipart/form-data")
@@ -356,6 +361,14 @@ func (s *server) servePublish(w http.ResponseWriter, r *http.Request, who princi
 	if err := checkBundleShape(filepath.Join(up, "content"), fields.Kind, files); err != nil {
 		s.fail(w, user, "publish", err)
 		return
+	}
+	if s.publishOnly {
+		if err := checkGuestBundle(filepath.Join(up, "content")); err != nil {
+			s.fail(w, user, "publish", err)
+			return
+		}
+		fields.Bar, fields.Footer = nil, nil
+		fields.Authors = []publishAuthor{{Name: s.guestAuthors[normalizeOwner(user)]}}
 	}
 	if ctx.Err() != nil {
 		reply(w, http.StatusRequestTimeout, "tempo esgotado")
@@ -566,6 +579,9 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 			m["owner"] = o
 		}
 	}
+	if s.publishOnly {
+		m["entry"] = guestFile
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -601,6 +617,12 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 	if err := writeAtomic(metaTmp, buf.Bytes()); err != nil {
 		cleanup()
 		return "", "", 0, err
+	}
+	if s.publishOnly {
+		if err := writeGuestPage(st, spec); err != nil {
+			cleanup()
+			return "", "", 0, err
+		}
 	}
 	if err := prepare(st, metaTmp, spec); err != nil {
 		cleanup()

@@ -57,6 +57,7 @@ O `POST /_dumps/api/publish` permite que um login publique sem ssh, por isso fic
 | O cliente forja `url`, `version`, `bytes`, `created`, `machine` ou `publisher` | Não são aceitos: chave desconhecida em `fields` é `400`, e o servidor os deriva |
 | Uma publicação sem autor | A identidade que o modo de login devolveu é gravada como `publisher` no manifest; identidade vazia é recusada com `403`. Em service tokens do Access o e-mail vem vazio, então usa-se `service:<common_name>` |
 | O `tar` do macOS acrescenta `._*` (AppleDouble) ou `.DS_Store` | O servidor recusa com uma dica, e o CLI os deixa de fora (`COPYFILE_DISABLE=1`) |
+| A sessão do Access vaza | Com `DUMPS_HTTPS_LOGIN=cloudflared` o token vai do `cloudflared` para um arquivo `0600` numa pasta temporária, removida no fim. Ele nunca é impresso nem passado como argumento |
 | O arquivo de credencial vaza | Só o `curl` o lê, por um caminho em `DUMPS_HTTPS_HEADERS_FILE`; o CLI recusa se o modo não for `0600`, e o valor nunca aparece nos argumentos nem no `dumps config` |
 
 Três limites a conhecer. Sem `--serve-dumps` nem `--publish-only`, qualquer identidade que o modo de login aceite pode sobrescrever qualquer id existente, e o `publisher` passa a nomear quem enviou por último. A única defesa de CSRF deste endpoint é a checagem exata de `Origin` (mais o login), e a recusa na partida compara só as strings de `--origin` e `--base-url`, então não detecta dois nomes que chegam à mesma origem por um proxy. Service tokens são gravados como `service:<common_name>`, e um pedido sem identidade é recusado. `DUMPS_PUBLISH=on` mantém a flag quando o `install-dumpsd` reescreve o serviço; deixe desligado onde a política é publicar só por ssh.
@@ -65,9 +66,15 @@ Quem publica tem a confiança do conteúdo do dump: a barra e o rodapé injetado
 
 ### Publicar para um convidado
 
-O `--publish-only` ([auth.md](auth.md#instância-só-de-publicação)) tira as ações de admin e a substituição de dumps alheios. Ele não torna seguro o conteúdo do convidado:
+O `--publish-only` ([auth.md](auth.md#instância-só-de-publicação)) tira as ações de admin e a substituição de dumps alheios. As páginas de convidado rodam o próprio JavaScript numa origem opaca, separada dos seus dumps:
 
-- O convidado publica qualquer HTML e JavaScript na origem dos seus dumps, no ar na hora. Um dump novo enviado por esta instância fica fora da home até um admin desarquivar (um publish por ssh não segue essa regra), mas isso não é controle de acesso: quem tem o link consegue abrir. Veja a próxima seção.
+- A resposta leva `Content-Security-Policy: sandbox allow-scripts ...` sem `allow-same-origin`. Scripts, bibliotecas de CDN, formulários, downloads e popups funcionam, mas a página não lê cookies, storage nem o HTML de outros dumps, e não registra service worker. O servidor põe `localStorage`, `sessionStorage` e `document.cookie` em memória antes do código do convidado, então páginas que os usam rodam, mas nada sobrevive a uma recarga. IndexedDB não está disponível, e um `fetch` envia `Origin: null`.
+- O cabeçalho e o tipo `text/html` saem do mesmo bloco do Caddy, e o arquivo em disco é `.txt`. Pedir `dumps-guest.txt` direto dá `404`, e um caminho que escape dos dois blocos recebe texto puro, nunca uma página. Um proxy ou CDN na frente precisa manter o cabeçalho e respeitar o `Cache-Control: no-store`. Se você serve `dumps/` com outra coisa que não o `deploy/Caddyfile`, não mapeie `dumps-guest.txt` para HTML sem o mesmo cabeçalho.
+- O nome do rodapé vem de `--guest-authors`, nunca do envio. A barra e o rodapé continuam no documento do convidado, então o CSS ou o JavaScript dele pode movê-los, escondê-los ou imitá-los, e a página pode navegar para outro lugar, como qualquer página web. Trate o rodapé como atribuição, não como prova.
+- A página entra no ar na hora. Um dump novo enviado por esta instância fica fora da home até um admin desarquivar (um publish por ssh não segue essa regra), mas isso não é controle de acesso: quem tem o link consegue abrir.
+- O isolamento começa com um binário que lista `guest-isolation` no `dumpsd capabilities`. Dumps de convidado publicados por um `--publish-only` antigo são `index.html` comuns, sem isolamento: peça ao convidado para publicar de novo ou apague-os. Para voltar atrás, pare o processo só de publicação. Não o rode com um binário mais antigo.
+- Só o Caddy com o bloco `@guest` serve páginas de convidado. Com `dumpsd --static` ou `--serve-dumps` a página dá `404`, e o `--static` devolve o arquivo bruto como texto puro.
+- O `dumps pull` recusa uma página de convidado, porque ela não tem `index.html`.
 - O convidado pode reservar qualquer id livre. Publicar sobre ele por ssh mantém o convidado como dono, então ele pode substituir essa página depois. Apague o dump antes se quiser o id de volta.
 - O `404` num id ocupado revela que o id existe.
 - Não há cota por identidade, só os limites `--publish-max-*` por envio.
@@ -75,7 +82,7 @@ O `--publish-only` ([auth.md](auth.md#instância-só-de-publicação)) tira as a
 
 ## HTML de terceiros divide a sua origem
 
-Todo dump é servido da mesma origem, por exemplo `https://dumps.example.com`. Scripts de um dump conseguem ler os cookies e o `localStorage` de todos os outros dumps daquele host (a home guarda a preferência de visualização em `localStorage`, por exemplo) e buscar os arquivos deles. A barra injetada também grava ali um cookie pequeno, `dumps_tip`. Um dump malicioso também consegue se passar por uma página sua (a barra e o rodapé são HTML injetado, não uma fronteira de segurança), e uma má reputação pode alcançar o domínio inteiro.
+Fora as páginas de convidado acima, todo dump é servido da mesma origem, por exemplo `https://dumps.example.com`. Scripts de um dump conseguem ler os cookies e o `localStorage` de todos os outros dumps daquele host (a home guarda a preferência de visualização em `localStorage`, por exemplo) e buscar os arquivos deles. A barra injetada também grava ali um cookie pequeno, `dumps_tip`. Um dump malicioso também consegue se passar por uma página sua (a barra e o rodapé são HTML injetado, não uma fronteira de segurança), e uma má reputação pode alcançar o domínio inteiro.
 
 O admin fica em outro hostname e a API exige um `Origin` exato, então um dump malicioso não consegue acionar o admin por si só. Mesmo assim, se o hostname do admin for um subdomínio do mesmo domínio registrável dos dumps, cookies definidos no domínio pai podem interferir.
 

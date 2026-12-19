@@ -116,14 +116,19 @@ The other modes do not have roles: every identity they accept is both admin and 
 
 ```text
 dumpsd serve --listen 127.0.0.1:8092 --base-url <dumps url> --origin <publish url> \
-  --auth access --team <host> --aud <aud of the publish application> --publish --publish-only
+  --auth access --team <host> --aud <aud of the publish application> --publish --publish-only \
+  --guest-authors <root>/guest-authors.json
 ```
 
 - Only `POST /_dumps/api/publish` and `GET /healthz` exist. Every other path answers `404` before the login, including `archive`, `unarchive`, `title` and `delete`.
 - Every identity is a publisher, never an admin, whatever the login mode says. With `jwt`, the publisher role is still required.
 - A new dump records the identity as `owner`. Publishing over an existing id works only for its owner; anyone else, or a dump with no owner, gets the same `404` and nothing changes.
 - A new dump starts off the home, with or without `--hidden`: the server archives it. An admin puts it on the home with `dumps unarchive <id>` or from the listing of the main process. Publishing again keeps the state the dump has, so a dump already on the home stays there, unless the guest passes `--hidden`. Off the home is not private: anyone with the link can open the dump.
+- `--guest-authors` is required. It is a JSON object from identity to the name shown in the footer, for example `{"ana@example.com": "Ana Souza"}`, read at startup. An identity that is not in the file gets `403`. The `authors`, `bar` and `footer` of the upload are ignored, and the identity itself never goes into the page. Keep the file outside `dumps/`, with mode `0600`.
+- The guest sends one self-contained `index.html` in UTF-8, up to 16 MiB. The server stores it as `dumps/<id>/dumps-guest.txt`, with the bar and footer, and never as `.html`. Only the `@guest` block of `deploy/Caddyfile` serves that file as a page, and the same block sets `Content-Security-Policy: sandbox`. Copy the block into your Caddyfile before you start this process; without it the page is a `404`. See [security.md](security.md#publishing-for-a-guest).
 - A service token is the identity `service:<common_name>`. Replacing the token changes the identity, and the new one does not own the old dumps.
+
+With Cloudflare Access, prefer the guest's own account over a service token: an Access application for the publish hostname with one Allow policy for that person's email. The guest runs `cloudflared access login --quiet <publish url>` once per session and sets `DUMPS_HTTPS_LOGIN=cloudflared` ([configuration.md](configuration.md#publishing-over-https)). The public dumps hostname needs no login. This needs a machine with the CLI, `cloudflared` and a browser, such as Claude Code on the guest's computer. A remote session on claude.ai does not have them.
 
 ## none
 
