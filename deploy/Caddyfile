@@ -24,6 +24,10 @@
 		rewrite * {file_match.relative}
 		file_server
 	}
+	@guestraw path */dumps-guest.txt
+	handle @guestraw {
+		respond 404
+	}
 	@index path_regexp idx ^(.*/)index\.html$
 	@page path_regexp page ^(.+)\.html$
 	route {

@@ -163,8 +163,11 @@ func TestGuestCaddyfile(t *testing.T) {
 			if sandboxed {
 				served++
 			}
-			if !sandboxed && (res.StatusCode < 300 || strings.Contains(string(body), "Ana Souza")) && !strings.HasPrefix(ct, "text/plain") {
+			if !sandboxed && (res.StatusCode < 300 || strings.Contains(string(body), "Ana Souza")) {
 				t.Errorf("%s %v: %d %q sem sandbox", p, hdr, res.StatusCode, ct)
+			}
+			if strings.HasSuffix(strings.ToLower(strings.ReplaceAll(p, "%64", "d")), "dumps-guest.txt") && res.StatusCode != 404 {
+				t.Errorf("%s %v: %d, esperado 404", p, hdr, res.StatusCode)
 			}
 		}
 	}
