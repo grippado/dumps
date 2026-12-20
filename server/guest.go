@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -116,6 +117,11 @@ func writeGuestPage(dir string, sp prepareSpec) error {
 	if sp.OGImage != "" {
 		card = "summary_large_image"
 		meta("property", "og:image", sp.OGImage)
+		if sp.OGWidth > 0 && sp.OGHeight > 0 {
+			meta("property", "og:image:width", strconv.Itoa(sp.OGWidth))
+			meta("property", "og:image:height", strconv.Itoa(sp.OGHeight))
+		}
+		meta("property", "og:image:alt", sp.Title)
 	}
 	meta("name", "twitter:card", card)
 	out.Write(bytes.TrimPrefix(data, bomUTF8))

@@ -306,7 +306,7 @@ func TestMCPProtocol(t *testing.T) {
 	}
 	schema, _ := tools[0]["inputSchema"].(map[string]any)
 	props, _ := schema["properties"].(map[string]any)
-	if schema["additionalProperties"] != false || len(props) != 3 {
+	if schema["additionalProperties"] != false || len(props) != 4 || !reflect.DeepEqual(schema["required"], []any{"title", "html"}) {
 		t.Fatalf("%v", schema)
 	}
 	if w := mcpDo(s, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, nil); w.Code != 202 || w.Body.Len() != 0 {

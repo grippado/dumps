@@ -75,7 +75,7 @@ with the same `dumps publish ... --to <name>` command, with these differences:
 
 A dumps server can offer a remote MCP connector, so the user can publish from a chat with no CLI,
 including on a phone. The harness then exposes a tool named `publish_page` that takes `title`,
-`html` and an optional `id`, and whose description says it publishes one HTML page and returns its
+`html`, an optional `id` and, on newer servers, an optional `thumbnail_jpeg_base64`, and whose description says it publishes one HTML page and returns its
 public link. The name alone proves nothing: another vendor can expose a tool called
 `publish_page`. Offer it only when the connector's name, its server or the user identifies it as a
 dumps server, and the arguments match. In doubt, leave it out and do not call it. Label the option
@@ -91,6 +91,19 @@ with the connector's name and say that anyone with the link can open the page.
   when the machine has it.
 - Pages run under the same limits as [HTTPS and guest destinations](#https-and-guest-destinations):
   JavaScript works, storage does not survive a reload, and the server sets the footer name.
+- **Cover.** The home card and the link preview show a 16:10 JPEG. Send one when this harness has a
+  tool that writes a real image file: a screenshot of the rendered page at 1280x800 reduced to
+  640x400, or a cover drawn for the theme of the page. Keep it under 40 KB. Encode the file with a
+  tool and pass its exact output in `thumbnail_jpeg_base64`, only when the tool lists that
+  argument. Never write or complete base64 yourself, never pass a URL, and never reuse an image of
+  another page. When you cannot make or pass the file, publish without a cover and say so: the
+  server owner can add it later.
+- If the tool does not list `thumbnail_jpeg_base64` and the user confirms that the server is dumps
+  1.5.0 or newer, the same image can go in the `<head>` as
+  `<meta name="dumps-thumbnail" content="data:image/jpeg;base64,...">`. An older server ignores it.
+- An update without a cover keeps the one the page has, so send a new one when the top of the page
+  changed. An error that starts with `thumbnail:` means nothing was published: fix the image, or
+  ask before publishing without it.
 - Leave `id` out for a new page, unless the user asked for a specific one. Keep the `id` the tool
   returns. To update that page, send the whole new version with the same `id`: it replaces the
   page, and the previous content is lost. Never guess an `id`.

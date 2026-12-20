@@ -2,7 +2,7 @@
 name: dump-this
 description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness, asks where to publish and delivers the result to the chosen destination: a dumps server, Claude Artifacts, ChatGPT Sites, or another publisher the user names. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # dump-this
@@ -145,7 +145,8 @@ applies:
    republishing the same id updates it.
 2. **The user picked or named the dumps connector** (never choose it by yourself): call `publish_page` with `title` and the complete `html`,
    following **Dumps connector** in `recipes/publishing.md`. Pass `id` only to update a page the
-   user published before or when the user asked for that id. If the page is internal or for a
+   user published before or when the user asked for that id. Add the cover image described there when
+   this harness can produce the file. If the page is internal or for a
    restricted audience, do not call it, even if the user named it: deliver the HTML file, say that
    the link would be open to anyone, and wait for the user to confirm the content can be public.
 3. **The selected publisher is native:** use Claude Artifacts in claude.ai, ChatGPT Sites when its

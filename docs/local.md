@@ -103,9 +103,19 @@ The default root is `~/.local/share/dumps` (or `$XDG_DATA_HOME/dumps`). Change i
 - Chrome lookup order: `DUMPS_CHROME`, then Google Chrome, Brave and Chromium in `/Applications` (macOS), then `google-chrome`, `chromium` and `chromium-browser` on `PATH`.
 - Resize: `sips` on macOS, `magick` or `convert` (ImageMagick) on Linux.
 
-Without a browser or a resizer, publishing still works. The CLI prints a warning and the home shows a placeholder with the first letter of the title. Open Graph tags are then added without an image.
+Without a browser or a resizer, publishing still works. The CLI prints a warning and the home shows a placeholder with the first letter of the title. Open Graph tags are then added without an image. When you republish a dump that already has a thumbnail, it is kept.
 
 The page is opened through `file://`, so references to absolute paths (`/assets/x.css`) do not load in the thumbnail. Use relative paths in the folders you publish.
+
+To add or replace the thumbnail of a published dump without publishing it again, for example one that came [over MCP](auth.md#publishing-over-mcp):
+
+```bash
+dumps thumb <id>
+dumps thumb <id> --image cover.jpg
+dumps thumb --missing
+```
+
+The first form screenshots a copy of the content that is on the server, on your machine. The server checks the image (JPEG, 16:10, from 320x200 to 1920x1200), re-encodes it, and writes only the image and the manifest. The page itself does not change, so its link preview (`og:image`) gets the image only on the next publish.
 
 ## Notes
 

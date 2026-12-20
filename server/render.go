@@ -257,7 +257,11 @@ func renderHome(all []manifest, baseURL, ver string, site siteConfig) []byte {
 		updated, _ := str(m, "updated")
 		thumb := ""
 		if truthy(m["thumb"]) {
-			thumb = fmt.Sprintf(`<img src="/_/thumbs/%s.jpg?v=%s" alt="" loading="lazy" decoding="async" onerror="this.remove()">`, pyEsc(id), pyEsc(prefixRunes(updated, 19)))
+			ver, _ := str(m, "thumb_v")
+			if ver == "" {
+				ver = prefixRunes(updated, 19)
+			}
+			thumb = fmt.Sprintf(`<img src="/_/thumbs/%s.jpg?v=%s" alt="" loading="lazy" decoding="async" onerror="this.remove()">`, pyEsc(id), pyEsc(ver))
 		}
 		fmt.Fprintf(&cards, `<li class="card"><a href="%s"><div class="thumb"><span class="ph">%s</span>%s</div><div class="meta"><h2>%s</h2><time datetime="%s">%s</time></div></a></li>`,
 			pyEsc("/"+id+"/"), pyEsc(firstUpper(title)), thumb, pyEsc(title), pyEsc(updated), pyEsc(day(updated)))

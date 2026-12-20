@@ -72,7 +72,7 @@ DUMPS_HTTPS_HEADERS_FILE=~/.config/dumps/access-token.headers
 
 `dumps publish` builds a `tar.gz` of the content (the same validation, `DUMPS_BLOCKED_PATHS`, symlink checks, thumbnail, title and authors as over ssh; `.DS_Store`, `.git` and `._*` are left out) and posts it with `curl` to `$DUMPS_ADMIN_ORIGIN/_dumps/api/publish`, sending `Origin: $DUMPS_ADMIN_ORIGIN` and the headers of the file. `DUMPS_ADMIN_ORIGIN` must be the exact `--origin` of the server, and must be `https://` (plain `http://` is accepted only for `localhost` and `127.0.0.1`); `curl` runs with `-q`, `--proto` restricted to that scheme and `--max-redirs 0`, so a redirect is an error and a `.curlrc` is ignored. `-H @file` needs curl 7.55 or newer. The server needs `dumpsd serve --publish` ([serve](#serve)). The CLI needs `curl`, `jq`, `tar` and Chrome for the thumbnail, but not `ssh` or `rsync`.
 
-Only `publish`, `config`, `dest` and `install-agent` work on this transport. Every other verb (`list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `pull`, `verify`, `install-dumpsd`, `rollback-dumpsd`, `serve-local`) exits 1 with a message instead of reaching for ssh. A destination file can set `DUMPS_TRANSPORT=https` and does not need `DUMPS_HOST`.
+Only `publish`, `config`, `dest` and `install-agent` work on this transport. Every other verb (`list`, `archive`, `unarchive`, `edit`, `thumb`, `rm`, `regen`, `pull`, `verify`, `install-dumpsd`, `rollback-dumpsd`, `serve-local`) exits 1 with a message instead of reaching for ssh. A destination file can set `DUMPS_TRANSPORT=https` and does not need `DUMPS_HOST`.
 
 The headers file must have mode `0600` and hold only `Name: value` lines (LF line endings, no control characters). `Host`, `Origin`, `Content-Type`, `Content-Length`, `Transfer-Encoding` and `Expect` are refused; the CLI reports the line number and never prints a line.
 
@@ -106,6 +106,7 @@ dumps list
 dumps archive <id>
 dumps unarchive <id>
 dumps edit <id> --title <text>
+dumps thumb <id>... | <id> --image <jpg> | --missing
 dumps rm <id>
 dumps regen
 dumps pull <id>... --from <destination> [--dry] [--force]
@@ -124,6 +125,7 @@ dumps dest list | add <name> ... | rm <name>
 | `list` | Lists the dumps by update date |
 | `archive`, `unarchive` | Takes a dump off the home without taking it offline, or puts it back |
 | `edit` | Changes the title on the home and in the listing. The bar inside the HTML changes only on the next publish |
+| `thumb` | Copies the content of a published dump, screenshots the copy on your machine and stores the result as its thumbnail, with no republish. `--image` uses your own 16:10 JPEG, `--missing` does every dump without a thumbnail. Content, dates, owner and home state do not change. Needs `apply-thumb` in the server binary. See [Thumbnails](local.md#thumbnails) |
 | `rm` | Deletes the content, manifest and thumbnail |
 | `regen` | Rebuilds home and listing from the manifests |
 | `pull` | Brings dumps that exist only on a remote destination into the local dumps, keeping id, title and archived state. See [Pull](#pull) |
@@ -280,7 +282,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only guest-isolation mcp-publish`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only guest-isolation mcp-publish apply-thumb`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 
@@ -323,7 +325,7 @@ Undoes `prepare` on every HTML file of `--dir`: it removes the `<dumps-bar>` and
 ### apply
 
 ```text
-dumpsd apply --base-url <url> [--root <dir>] <archive|unarchive|title|delete> <id>
+dumpsd apply --base-url <url> [--root <dir>] <archive|unarchive|title|thumb|delete> <id>
 ```
 
 Runs an admin action from the shell. `title` reads the new title from stdin. Besides 0, 1 and 4, it exits 5 when the change was applied but home and listing were not regenerated (run `dumps regen`), and 6 when the dump does not exist. `delete` also removes an orphaned folder with no manifest.
@@ -375,7 +377,7 @@ With `--static`, there are two listeners. `--listen` serves only `dumps/`, and `
 | `--publish` | off | Enable the endpoint. Refused at startup when `--origin` has the same origin as `--base-url` (it compares the two strings, scheme, host and port; it cannot see that two names reach the same place through a proxy). `DUMPS_PUBLISH=on` in the CLI config adds it to the service |
 | `--publish-only` | off | This process answers only `POST /_dumps/api/publish` (and `/healthz`, and `/mcp` with `--mcp-aud`), treats every identity as a publisher and lets each one replace only its own dumps. A new dump is archived, so it stays off the home until an admin unarchives it. The page runs in an isolated origin. Requires `--guest-authors`, `--publish` and an `--auth` with an identity (`access`, `tailscale` or `jwt`), and is refused with `--static`. No CLI key writes it. See [auth.md](auth.md#publish-only-instance) |
 | `--guest-authors` | empty | JSON file from identity to footer name. Required with `--publish-only` and refused without it. See [auth.md](auth.md#publish-only-instance) |
-| `--mcp-aud` | empty | AUD of the Access application that protects `/mcp`. Turns on publishing over MCP in this process. Requires `--publish-only` and `--auth access`, and must differ from `--aud`. The HTML of one call is capped at 2 MiB, and its body at about 4 MiB or at `--publish-max-bytes` if that is lower. See [auth.md](auth.md#publishing-over-mcp) |
+| `--mcp-aud` | empty | AUD of the Access application that protects `/mcp`. Turns on publishing over MCP in this process. Requires `--publish-only` and `--auth access`, and must differ from `--aud`. The HTML of one call is capped at 2 MiB, and its body at about 5 MiB or at `--publish-max-bytes` if that is lower. See [auth.md](auth.md#publishing-over-mcp) |
 | `--publish-max-bytes` | 67108864 (64 MiB) | Limit of the whole upload body (compressed). Over it: `413` |
 | `--publish-max-unpacked` | 268435456 (256 MiB) | Limit of the decompressed bytes. Over it: `413` |
 | `--publish-max-files` | 5000 | Limit of files and folders in the bundle. Over it: `413` |
@@ -385,7 +387,7 @@ The request is `multipart/form-data` with these parts, each at most once:
 
 - `fields`: JSON, unknown keys are refused. `title` (required), `kind` (`dir` or `file`, required), `source_name` (required), `id`, `title_explicit`, `authors` (up to 20 `{name, url}`, `url` optional and `http(s)`), `bar`, `footer`, `hidden`, `source` (`cli` or `agent`).
 - `content`: the `tar.gz`. It must have a regular `index.html` at the root. Only regular files and folders are accepted: symlinks, hardlinks, devices, fifos, absolute paths, `..`, and entries named `.DS_Store`, `.git` or starting with `._` are refused with `400`. Modes are normalised to `0644` and `0755`. For `kind` `file` the bundle must hold only `index.html`.
-- `thumb`: optional JPEG, up to 2 MiB.
+- `thumb`: optional JPEG, up to 2 MiB. Without it, a dump that already has a thumbnail keeps it.
 
 The server never takes `version`, `url`, `bytes`, `created`, `updated`, `machine` or `publisher` from the request (sending them is a `400`). It derives them, plus the id when `id` is absent (10 characters of `a-z2-7`), and merges `created`, `archived`, `title_locked` and `source` from the previous manifest the same way `dumps publish` does. With `--publish-only`, a dump with no previous manifest is archived whatever `hidden` says. The bar version is the hash of the bar file already installed. `machine` is `https`. `publisher` is the identity the login mode returned: the email of the Access token, `service:<common_name>` for a service token, or the Tailscale login. A request with no usable identity is refused with `403`.
 

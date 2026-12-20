@@ -44,6 +44,8 @@ type prepareSpec struct {
 	Footer   bool   `json:"footer"`
 	OGImage  string `json:"og_image"`
 	OGAuthor string `json:"og_authors"`
+	OGWidth  int    `json:"-"`
+	OGHeight int    `json:"-"`
 }
 
 func mask(data []byte) []byte {

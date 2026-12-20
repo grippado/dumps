@@ -413,6 +413,10 @@ func (s *server) setField(id string, change func(manifest)) error {
 		return err
 	}
 	defer unlock()
+	return s.setFieldLocked(id, change)
+}
+
+func (s *server) setFieldLocked(id string, change func(manifest)) error {
 	path := filepath.Join(s.root, "dumps-meta", id+".json")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
