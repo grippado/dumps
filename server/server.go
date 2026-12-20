@@ -47,6 +47,8 @@ type server struct {
 	publishOnly bool
 
 	guestAuthors map[string]string
+
+	mcpAuth authenticator
 }
 
 const (
@@ -78,6 +80,7 @@ func serveCmd(args []string) int {
 	publishOn := fs.Bool("publish", false, "")
 	publishOnly := fs.Bool("publish-only", false, "")
 	guestAuthorsFile := fs.String("guest-authors", "", "")
+	mcpAud := fs.String("mcp-aud", "", "")
 	pub := defaultPublishConfig()
 	fs.Int64Var(&pub.maxBody, "publish-max-bytes", pub.maxBody, "")
 	fs.Int64Var(&pub.maxUnpacked, "publish-max-unpacked", pub.maxUnpacked, "")
@@ -148,6 +151,18 @@ func serveCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, "erro: --publish-only exige --guest-authors <arquivo JSON identidade: nome>, e --guest-authors só vale com --publish-only")
 		return 1
 	}
+	var mcpAuth authenticator
+	if *mcpAud != "" {
+		if !*publishOnly || *authMode != "access" {
+			fmt.Fprintln(os.Stderr, "erro: --mcp-aud exige --publish-only e --auth access")
+			return 1
+		}
+		if *mcpAud == *aud {
+			fmt.Fprintln(os.Stderr, "erro: --mcp-aud precisa ser diferente de --aud: o /mcp usa uma aplicação própria do Access, e a credencial de um não pode servir no outro")
+			return 1
+		}
+		mcpAuth = accessAuth{newAccessVerifier(*team, *mcpAud)}
+	}
 	var guestAuthors map[string]string
 	if *publishOnly {
 		var err error
@@ -198,7 +213,7 @@ func serveCmd(args []string) int {
 			newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: rolePublic, logf: log.Printf, ownerRead: *serveDumps}),
 			newSrv(*adminListen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAdmin, logf: log.Printf, publish: pub, ownerRead: *serveDumps}))
 	} else {
-		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf, publish: pub, publishOnly: *publishOnly, guestAuthors: guestAuthors}))
+		servers = append(servers, newSrv(*listen, &server{root: *root, baseURL: *baseURL, origin: *origin, auth: auth, role: roleAPI, logf: log.Printf, publish: pub, publishOnly: *publishOnly, guestAuthors: guestAuthors, mcpAuth: mcpAuth}))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
@@ -232,6 +247,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
 		w.Write([]byte("ok\n"))
+		return
+	}
+	if s.mcpAuth != nil && r.URL.Path == mcpPath {
+		s.serveMCP(w, r)
 		return
 	}
 	switch s.role {

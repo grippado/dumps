@@ -280,7 +280,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only guest-isolation`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
+`capabilities` prints `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only guest-isolation mcp-publish`. The CLI uses it to detect an outdated server binary: `dumps publish` requires `prepare` and `activate`, and `dumps pull` also requires `unprepare`. Both exit 4 with a hint to run `dumps install-dumpsd` when one is missing.
 
 ### render
 
@@ -373,8 +373,9 @@ With `--static`, there are two listeners. `--listen` serves only `dumps/`, and `
 | Flag | Default | Meaning |
 |------|---------|---------|
 | `--publish` | off | Enable the endpoint. Refused at startup when `--origin` has the same origin as `--base-url` (it compares the two strings, scheme, host and port; it cannot see that two names reach the same place through a proxy). `DUMPS_PUBLISH=on` in the CLI config adds it to the service |
-| `--publish-only` | off | This process answers only `POST /_dumps/api/publish` (and `/healthz`), treats every identity as a publisher and lets each one replace only its own dumps. A new dump is archived, so it stays off the home until an admin unarchives it. The page runs in an isolated origin. Requires `--guest-authors`, `--publish` and an `--auth` with an identity (`access`, `tailscale` or `jwt`), and is refused with `--static`. No CLI key writes it. See [auth.md](auth.md#publish-only-instance) |
+| `--publish-only` | off | This process answers only `POST /_dumps/api/publish` (and `/healthz`, and `/mcp` with `--mcp-aud`), treats every identity as a publisher and lets each one replace only its own dumps. A new dump is archived, so it stays off the home until an admin unarchives it. The page runs in an isolated origin. Requires `--guest-authors`, `--publish` and an `--auth` with an identity (`access`, `tailscale` or `jwt`), and is refused with `--static`. No CLI key writes it. See [auth.md](auth.md#publish-only-instance) |
 | `--guest-authors` | empty | JSON file from identity to footer name. Required with `--publish-only` and refused without it. See [auth.md](auth.md#publish-only-instance) |
+| `--mcp-aud` | empty | AUD of the Access application that protects `/mcp`. Turns on publishing over MCP in this process. Requires `--publish-only` and `--auth access`, and must differ from `--aud`. The HTML of one call is capped at 2 MiB, and its body at about 4 MiB or at `--publish-max-bytes` if that is lower. See [auth.md](auth.md#publishing-over-mcp) |
 | `--publish-max-bytes` | 67108864 (64 MiB) | Limit of the whole upload body (compressed). Over it: `413` |
 | `--publish-max-unpacked` | 268435456 (256 MiB) | Limit of the decompressed bytes. Over it: `413` |
 | `--publish-max-files` | 5000 | Limit of files and folders in the bundle. Over it: `413` |

@@ -125,6 +125,21 @@ Host dumps-box
 
 Log in once with `cloudflared access login https://ssh.example.com` so that non-interactive runs work. The CLI calls ssh with `BatchMode=yes`, so it cannot answer prompts. If the login has expired, `dumps` exits with code 3 ("server unreachable").
 
+## Option: publish over MCP
+
+This adds `/mcp` to the hostname of a [publish-only instance](../auth.md#publishing-over-mcp), here `publish.example.com`. That hostname already has its own Access application, which does not change.
+
+1. Create a second self-hosted application with the domain `publish.example.com` and the path `mcp`. Access applies the most specific path, so the first application keeps the rest of the hostname.
+2. Give it one Allow policy with the same people as the first one, and only the login methods they use.
+3. In its advanced settings, turn on [Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/). Under allowed redirect URIs, list only the callbacks of the assistants you accept. For Claude it is `https://claude.ai/api/mcp/auth_callback`. Keep the localhost and loopback options off unless a client on a computer, such as the Codex CLI, needs them.
+4. Start `dumpsd` with `--mcp-aud <AUD tag of this second application>`.
+
+Check it without a login. The response must be a `401` with a `WWW-Authenticate` header, and the other paths must still redirect to the login:
+
+```bash
+curl -i -X POST https://publish.example.com/mcp
+```
+
 ## Verify
 
 ```bash

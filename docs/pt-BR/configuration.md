@@ -279,7 +279,7 @@ bin/dumpsd version
 bin/dumpsd capabilities
 ```
 
-`capabilities` imprime `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only guest-isolation`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e o `dumps pull` exige também `unprepare`. Os dois terminam com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
+`capabilities` imprime `render serve apply prepare activate unprepare publish-https auth-jwt container-listener dump-owner-read publish-only guest-isolation mcp-publish`. O CLI usa isso para detectar um binário defasado no servidor: o `dumps publish` exige `prepare` e `activate`, e o `dumps pull` exige também `unprepare`. Os dois terminam com saída 4 e a dica de rodar `dumps install-dumpsd` quando falta um deles.
 
 ### render
 
@@ -372,8 +372,9 @@ O `POST /_dumps/api/publish` fica desligado, a não ser que o `serve` suba com `
 | Flag | Padrão | Significado |
 |------|--------|-------------|
 | `--publish` | desligada | Liga o endpoint. Recusada na partida quando `--origin` tem a mesma origem que `--base-url` (compara as duas strings, esquema, host e porta; não enxerga dois nomes que chegam ao mesmo lugar por um proxy). `DUMPS_PUBLISH=on` na config do CLI a acrescenta ao serviço |
-| `--publish-only` | desligada | Este processo responde só `POST /_dumps/api/publish` (e `/healthz`), trata toda identidade como publicador e deixa cada uma substituir só os próprios dumps. Um dump novo é arquivado, então fica fora da home até um admin desarquivar. A página roda numa origem isolada. Exige `--guest-authors`, `--publish` e um `--auth` com identidade (`access`, `tailscale` ou `jwt`), e é recusada com `--static`. Nenhuma chave do CLI a escreve. Veja [auth.md](auth.md#instância-só-de-publicação) |
+| `--publish-only` | desligada | Este processo responde só `POST /_dumps/api/publish` (e `/healthz`, e `/mcp` com `--mcp-aud`), trata toda identidade como publicador e deixa cada uma substituir só os próprios dumps. Um dump novo é arquivado, então fica fora da home até um admin desarquivar. A página roda numa origem isolada. Exige `--guest-authors`, `--publish` e um `--auth` com identidade (`access`, `tailscale` ou `jwt`), e é recusada com `--static`. Nenhuma chave do CLI a escreve. Veja [auth.md](auth.md#instância-só-de-publicação) |
 | `--guest-authors` | vazio | Arquivo JSON da identidade para o nome do rodapé. Obrigatória com `--publish-only` e recusada sem ela. Veja [auth.md](auth.md#instância-só-de-publicação) |
+| `--mcp-aud` | vazio | AUD da aplicação do Access que protege o `/mcp`. Liga a publicação por MCP neste processo. Exige `--publish-only` e `--auth access`, e precisa ser diferente de `--aud`. O HTML de uma chamada vai até 2 MiB, e o corpo dela até cerca de 4 MiB ou até `--publish-max-bytes` se ele for menor. Veja [auth.md](auth.md#publicar-por-mcp) |
 | `--publish-max-bytes` | 67108864 (64 MiB) | Limite do corpo inteiro do upload (comprimido). Acima: `413` |
 | `--publish-max-unpacked` | 268435456 (256 MiB) | Limite dos bytes descomprimidos. Acima: `413` |
 | `--publish-max-files` | 5000 | Limite de arquivos e pastas no pacote. Acima: `413` |

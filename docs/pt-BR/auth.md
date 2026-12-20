@@ -120,7 +120,7 @@ dumpsd serve --listen 127.0.0.1:8092 --base-url <url dos dumps> --origin <url de
   --guest-authors <root>/guest-authors.json
 ```
 
-- Só existem `POST /_dumps/api/publish` e `GET /healthz`. Qualquer outro caminho responde `404` antes do login, inclusive `archive`, `unarchive`, `title` e `delete`.
+- Só existem `POST /_dumps/api/publish` e `GET /healthz`, mais o `/mcp` quando há `--mcp-aud` ([abaixo](#publicar-por-mcp)). Qualquer outro caminho responde `404` antes do login, inclusive `archive`, `unarchive`, `title` e `delete`.
 - Toda identidade é publicador, nunca admin, seja qual for o modo de login. Com `jwt`, o papel de publicador continua exigido.
 - Um dump novo grava a identidade como `owner`. Publicar sobre um id existente só funciona para o dono; qualquer outra pessoa, ou um dump sem dono, recebe o mesmo `404` e nada muda.
 - Um dump novo começa fora da home, com ou sem `--hidden`: o servidor o arquiva. Um admin o coloca na home com `dumps unarchive <id>` ou pela listagem do processo principal. Publicar de novo mantém o estado do dump, então um dump que já está na home continua nela, a menos que o convidado passe `--hidden`. Fora da home não é privado: quem tem o link consegue abrir o dump.
@@ -128,7 +128,24 @@ dumpsd serve --listen 127.0.0.1:8092 --base-url <url dos dumps> --origin <url de
 - O convidado envia um único `index.html` autocontido em UTF-8, de até 16 MiB. O servidor o grava como `dumps/<id>/dumps-guest.txt`, com a barra e o rodapé, e nunca como `.html`. Só o bloco `@guest` do `deploy/Caddyfile` serve esse arquivo como página, e o mesmo bloco define `Content-Security-Policy: sandbox`. Copie o bloco para o seu Caddyfile antes de subir este processo; sem ele a página é um `404`. Veja [security.md](security.md#publicar-para-um-convidado).
 - Um service token é a identidade `service:<common_name>`. Trocar o token muda a identidade, e a nova não é dona dos dumps antigos.
 
-Com o Cloudflare Access, prefira a conta da própria pessoa a um service token: uma aplicação do Access para o hostname de publicação com uma política Allow só para o e-mail dela. O convidado roda `cloudflared access login --quiet <url de publicação>` uma vez por sessão e define `DUMPS_HTTPS_LOGIN=cloudflared` ([configuration.md](configuration.md#publicar-por-https)). O hostname público dos dumps não precisa de login. Isso exige uma máquina com o CLI, o `cloudflared` e um navegador, como o Claude Code no computador do convidado. Uma sessão remota no claude.ai não tem nada disso.
+Com o Cloudflare Access, prefira a conta da própria pessoa a um service token: uma aplicação do Access para o hostname de publicação com uma política Allow só para o e-mail dela. O convidado roda `cloudflared access login --quiet <url de publicação>` uma vez por sessão e define `DUMPS_HTTPS_LOGIN=cloudflared` ([configuration.md](configuration.md#publicar-por-https)). O hostname público dos dumps não precisa de login. Isso exige uma máquina com o CLI, o `cloudflared` e um navegador, como o Claude Code no computador do convidado. Uma sessão remota no claude.ai não tem nada disso; nela, use o MCP.
+
+### Publicar por MCP
+
+Com `--mcp-aud`, o processo só de publicação também responde em `/mcp`, um servidor [MCP](https://modelcontextprotocol.io) remoto com uma ferramenta, `publish_page`. O convidado adiciona `https://<host de publicação>/mcp` como conector no assistente dele, entra pelo Cloudflare Access e publica dali. Não precisa do CLI nem do `cloudflared` do lado do convidado.
+
+```text
+dumpsd serve ... --auth access --team <host> --aud <aud da aplicação de publicação> \
+  --mcp-aud <aud da aplicação do /mcp> --publish --publish-only --guest-authors <root>/guest-authors.json
+```
+
+- O `/mcp` tem uma aplicação própria do Access, com Managed OAuth ([configuração](exposure/cloudflare.md#opcional-publicar-por-mcp)). O `dumpsd` confere cada caminho só contra o AUD dele, então um login da API é recusado no `/mcp` e vice-versa. Ele não sobe se os dois forem iguais.
+- `--mcp-aud` exige `--publish-only` e `--auth access`. Os outros modos de login são recusados.
+- `publish_page` recebe `title`, `html` e um `id` opcional. Qualquer outro argumento é erro. As regras desta seção valem sem mudança: o nome do autor vem do `--guest-authors`, o dono é a identidade do login, uma página nova começa fora da home, e um `id` só funciona se estiver livre ou já for seu. `title` troca o título da página, como o `--title` do CLI.
+- A mesma identidade é dona das próprias páginas nos dois caminhos, então uma página publicada pelo CLI pode ser atualizada por MCP.
+- Não há ferramenta para listar, ler, arquivar ou apagar.
+- O assistente escreve o HTML inteiro como argumento da chamada, então o limite de saída dele costuma chegar antes. O servidor aceita aqui até 2 MiB de HTML, contra 16 MiB pelo CLI. Para uma página grande, use o CLI.
+- As checagens rodam nesta ordem: login (`403`), `POST` (`405`), `Origin` (`403`), nome no `--guest-authors` (`403`), `Content-Type: application/json` (`415`), tamanho (`413`). Aqui o `Origin` pode faltar, porque os assistentes chamam a partir de um servidor; quando vem, precisa ser igual ao `--origin`.
 
 ## none
 
