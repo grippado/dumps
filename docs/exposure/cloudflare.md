@@ -131,7 +131,7 @@ This adds `/mcp` to the hostname of a [publish-only instance](../auth.md#publish
 
 1. Create a second self-hosted application with the domain `publish.example.com` and the path `mcp`. Access applies the most specific path, so the first application keeps the rest of the hostname.
 2. Give it one Allow policy with the same people as the first one, and only the login methods they use.
-3. In its advanced settings, turn on [Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/). Under allowed redirect URIs, list only the callbacks of the assistants you accept. For Claude it is `https://claude.ai/api/mcp/auth_callback`. Keep the localhost and loopback options off unless a client on a computer, such as the Codex CLI, needs them.
+3. In its advanced settings, turn on [Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/). Under allowed redirect URIs, list only the callbacks of the assistants you accept. For Claude it is `https://claude.ai/api/mcp/auth_callback`. ChatGPT uses `https://chatgpt.com/connector_platform_oauth_redirect` or `https://chatgpt.com/connector/oauth/<callback id>`; `https://chatgpt.com/connector/oauth/*` accepts any callback id, so it also accepts connectors other people create there. The policy still decides who can sign in. Keep the localhost and loopback options off unless a client on a computer, such as the Codex CLI, needs them.
 4. Start `dumpsd` with `--mcp-aud <AUD tag of this second application>`.
 
 Check it without a login. The response must be a `401` with a `WWW-Authenticate` header, and the other paths must still redirect to the login:
