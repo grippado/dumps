@@ -26,6 +26,13 @@ jobs:
         run: make lint
       - name: validate public style packs
         run: python3 tools/validate-style-pack.py agents/skills/dump-this/style-packs
+      - name: dump-this version is the same everywhere
+        run: |
+          v=$(jq -r .version agents/plugins/dump-this/plugin.json)
+          grep -qxF "  version: \"$v\"" agents/plugins/dump-this/skills/dump-this/SKILL.md
+          grep -qF "claude.ai · v$v<" site/index.html
+          grep -qF "<span>Version $v</span>" site/skill/index.html
+          grep -qF "<span class=\"mono\">v$v</span>" site/skill/index.html
       - name: test
         run: make test
       - name: cross-build

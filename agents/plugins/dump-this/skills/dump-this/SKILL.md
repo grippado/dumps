@@ -1,6 +1,8 @@
 ---
 name: dump-this
 description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness, asks where to publish and delivers the result to the chosen destination: a dumps server, Claude Artifacts, ChatGPT Sites, or another publisher the user names. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
+metadata:
+  version: "1.2.0"
 ---
 
 # dump-this
@@ -83,6 +85,8 @@ answer or key number first; real data only, never invented; no secrets, credenti
 cookies; a real `<title>` and `<meta name="description">`; semantic headings and keyboard
 accessible controls. Internal company data is allowed only in enterprise mode when the audience
 and destination are approved.
+If the user picks a dumps connector (`publish_page`), send the complete page; its link is open to
+anyone who has it, so never use it for internal material, even when the user names it.
 In enterprise mode, publish only to a verified organization-owned `DUMPS_URL` using its approved
 CLI configuration, or to an authorized native publisher in the active organization account when
 its access controls match the intended audience. `--hidden` is not access control. Never fall back
@@ -109,9 +113,10 @@ a small note at the bottom.
 Read `recipes/publishing.md` and follow **Ask where to publish**: unless the request already names
 exactly one available and allowed destination, the profile is `file`, the user already chose for
 this page or the run cannot ask, ask the user before delivering. The options are the destinations
-from `dumps dest list` (or the verified default of `dumps config` when that list is empty), a Claude Artifact (only in Claude), ChatGPT
-Sites (only in ChatGPT or Codex) and the HTML file. `DUMP_THIS_PUBLISHER=native` removes the dumps
-options. Do not publish before the answer. Without a question, if the user names a publisher that
+from `dumps dest list` (or the verified default of `dumps config` when that list is empty), the
+dumps connector (only when the harness exposes its `publish_page` tool), a Claude Artifact (only in
+Claude), ChatGPT Sites (only in ChatGPT or Codex) and the HTML file. `DUMP_THIS_PUBLISHER=native`
+removes the dumps options, the connector included. Do not publish before the answer. Without a question, if the user names a publisher that
 is unknown, unavailable or not allowed, do not publish. Otherwise resolve in this order: a publisher
 the user names, the account profile's `DUMP_THIS_PUBLISHER` setting, then `auto` capability detection. A profile
 setting of `native` must never fall back to the dumps CLI. Use the account and workspace already
@@ -138,14 +143,19 @@ applies:
    and clicks **Publicar** in the admin to put it on the home. Drop `--hidden` only when the
    user explicitly asks for the home page. `--id <slug>` gives a readable, stable URL;
    republishing the same id updates it.
-2. **The selected publisher is native:** use Claude Artifacts in claude.ai, ChatGPT Sites when its
+2. **The user picked or named the dumps connector** (never choose it by yourself): call `publish_page` with `title` and the complete `html`,
+   following **Dumps connector** in `recipes/publishing.md`. Pass `id` only to update a page the
+   user published before or when the user asked for that id. If the page is internal or for a
+   restricted audience, do not call it, even if the user named it: deliver the HTML file, say that
+   the link would be open to anyone, and wait for the user to confirm the content can be public.
+3. **The selected publisher is native:** use Claude Artifacts in claude.ai, ChatGPT Sites when its
    native Sites tool is available, or another publishing integration exposed by the active
-   harness. Create the artifact or Site in the current account. Keep a new ChatGPT Site private by
+   harness, other than the dumps connector. Create the artifact or Site in the current account. Keep a new ChatGPT Site private by
    default. Do not widen its audience unless the user asked for that audience and the account
    allows it. Claude for Work artifacts stay within their organization. If the platform renders an
    artifact but does not expose a publish action to the agent, leave it ready for review and tell
    the user which built-in Share or Publish action remains.
-3. **No selected publisher is available:** write `index.html` to the approved workspace (or print
+4. **No selected publisher is available:** write `index.html` to the approved workspace (or print
    it in one fenced `html` block). State that it is an HTML file and has not been published. Never
    silently switch to another account or publisher.
 
@@ -157,4 +167,5 @@ were used, and where it is (URL, artifact or path). For dumps, include the follo
 "..."` to rename, `dumps rm <id>` to delete. If a registered destination was used, every one of
 these commands must carry `--to <name>`. For an https destination (`transport https` in
 `dumps config`), leave them out and read **HTTPS and guest destinations** in
-`recipes/publishing.md`.
+`recipes/publishing.md`. For the dumps connector, leave them out too, give the returned URL and
+`id`, and say that anyone with the link can open the page.

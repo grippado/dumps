@@ -19,7 +19,8 @@ Toda página segue também uma base comum: tema claro e escuro, legível no celu
 resposta primeiro e só dados reais (a skill nunca inventa número, data ou citação).
 
 **A skill pergunta onde publicar.** Antes de entregar, ela oferece os destinos dumps que você
-registrou ([`dumps dest add`](configuration.md#destinos)), um Claude Artifact quando roda no Claude,
+registrou ([`dumps dest add`](configuration.md#destinos)), o
+[conector dumps](#publicando-com-o-conector-dumps) quando o harness tem um, um Claude Artifact quando roda no Claude,
 o ChatGPT Sites quando roda no ChatGPT ou no Codex, e só o arquivo HTML (sem destino registrado,
 oferece a config padrão do dumps, depois de verificada). Ela não pergunta quando o pedido já diz o
 destino, quando você já escolheu um para a mesma página, quando o perfil é `file` ou quando a
@@ -32,7 +33,7 @@ ou `auto`:
 | Valor | Entrega |
 |---|---|
 | `dumps` | Confere `dumps config`, publica no servidor configurado e devolve o link. |
-| `native` | Usa o publicador do harness autenticado: Claude Artifacts, ChatGPT Sites ou outra integração disponível. Nunca usa o CLI dumps como fallback. |
+| `native` | Usa o publicador do harness autenticado: Claude Artifacts, ChatGPT Sites ou outra integração disponível, exceto o conector dumps. Nunca usa o CLI dumps como fallback. |
 | `file` | Mantém o HTML no workspace local aprovado. |
 | `auto` | Prioriza o publicador nativo disponível, depois um CLI dumps verificado e, por último, o arquivo HTML. |
 
@@ -125,7 +126,9 @@ Depois peça o artefato em palavras ("faz um dump disso como dashboard"). Para a
 `codex plugin marketplace upgrade dumps`.
 
 Para publicar uma atualização, edite o pacote em `agents/plugins/dump-this/skills/dump-this/`,
-incremente `version` em `agents/plugins/dump-this/plugin.json` e publique a mudança no repositório.
+incremente `version` em `agents/plugins/dump-this/plugin.json`, no frontmatter do `SKILL.md` e nas
+duas páginas do site (`site/index.html` e `site/skill/index.html`) e publique a mudança no
+repositório. O CI falha quando eles divergem.
 O Claude Code acompanha a origem Git porque o manifesto dele omite uma versão fixa. O ZIP é
 regenerado pelo workflow do Pages apenas para o claude.ai.
 
@@ -135,7 +138,8 @@ PATH com `ln -s "$PWD/cli/dumps" ~/.local/bin/dumps`.
 ## claude.ai (Skills)
 
 1. Baixe o [dump-this.zip](https://grippado.github.io/dumps/dump-this.zip) (montado a partir
-   deste repo a cada publicação da landing).
+   deste repo a cada publicação da landing). A versão está no frontmatter do `SKILL.md`. Para
+   atualizar, suba o zip novo de novo: o claude.ai não o atualiza sozinho.
 2. No claude.ai, abra Configurações, Capacidades, Skills, e suba o zip. As Skills precisam estar
    habilitadas na sua conta ou organização.
 3. Num chat, peça "faz um dump disso como dashboard" ou anexe um arquivo e peça um relatório.
@@ -173,6 +177,22 @@ dumps publish <página> --title "<título>" --hidden --source agent
 - Peça "na home" ou "público" para pular a revisão.
 - Republicar com o mesmo `--id` atualiza a página no lugar.
 
+## Publicando com o conector dumps
+
+Sem CLI, por exemplo no celular, a skill pode publicar pelo
+[conector MCP de um servidor dumps](auth.md#publicar-por-mcp). Adicione o conector ao seu assistente
+com a URL que o dono do servidor passou e faça login. A skill passa a oferecê-lo como destino.
+
+- A skill só usa o conector quando você o escolhe ou cita. Para material interno, ela entrega o
+  arquivo HTML, a menos que você confirme que o conteúdo pode ser público.
+- Qualquer pessoa com o link abre a página. Página nova fica fora da home até o dono do servidor a listar.
+- Uma página é um arquivo HTML de até 2 MiB.
+- Peça para atualizar a página e a skill envia a nova versão com o mesmo id. O conteúdo anterior se
+  perde.
+- Quem lista, renomeia e apaga páginas é o dono do servidor.
+
+O conector também funciona sem a skill. A skill acrescenta as receitas dos especialistas e estas regras.
+
 ## Publicação Enterprise e interna
 
 Para o serviço interno `dumps.<domínio-da-org>`, use a receita de entrega Enterprise em
@@ -180,7 +200,8 @@ Para o serviço interno `dumps.<domínio-da-org>`, use a receita de entrega Ente
 [guia de configuração Enterprise](enterprise.md). Ela usa um perfil do CLI e um servidor
 gerenciados pela organização; `--hidden` não é controle de acesso. O guia cobre proteção do host
 inteiro de artefatos por SSO ou VPN, autenticação do admin e distribuição da skill. Harnesses que
-rodam só no browser precisam de um conector aprovado para publicar num serviço privado.
+rodam só no browser precisam de um conector aprovado para publicar num serviço privado; a skill não
+usa o conector dumps para isso.
 
 ## Dicas para dumps melhores
 

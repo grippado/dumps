@@ -47,7 +47,8 @@ unless the user explicitly asks and the workspace permits it. If the harness can
 account or audience, keep the HTML local and ask.
 
 When the skill asks where to publish, offer a registered destination only if
-`dumps config --to <name>` passes the checks above. Leave every other destination out of the list.
+`dumps config --to <name>` passes the checks above. Leave every other destination out of the list,
+including a dumps connector (`publish_page`): the skill cannot confirm who can open its pages.
 
 ## Respect the access boundary
 
