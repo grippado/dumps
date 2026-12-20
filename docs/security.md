@@ -77,6 +77,8 @@ A publisher is trusted with the content of the dump: the injected bar and footer
 - `dumps pull` refuses a guest page, because it has no `index.html`.
 - A guest can reserve any free id. Publishing over it by ssh keeps the guest as the owner, so the guest can replace that page later. Remove the dump first if you want the id back.
 - The `404` on a taken id reveals that the id exists.
+- With `--mcp-aud`, the guest's assistant can publish too ([auth.md](auth.md#publishing-over-mcp)). Text the assistant reads can try to make it publish something the guest did not ask for, and a published page is public at once. The tool is marked as a write that can overwrite, so clients can ask before each call; keep that confirmation on. It reaches only new ids and the guest's own pages.
+- `/mcp` accepts a request with no `Origin`. The JSON content type and the refusal of any other `Origin` keep a third-party page from calling it with the guest's login.
 - There is no quota per identity, only the `--publish-max-*` limits per upload.
 - A guest cannot archive, rename or delete, not even their own dumps. A dump you archived stays archived when they publish it again. A dump you put on the home stays on the home, so a later upload by the guest shows there without another review.
 

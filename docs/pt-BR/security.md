@@ -77,6 +77,8 @@ O `--publish-only` ([auth.md](auth.md#instância-só-de-publicação)) tira as a
 - O `dumps pull` recusa uma página de convidado, porque ela não tem `index.html`.
 - O convidado pode reservar qualquer id livre. Publicar sobre ele por ssh mantém o convidado como dono, então ele pode substituir essa página depois. Apague o dump antes se quiser o id de volta.
 - O `404` num id ocupado revela que o id existe.
+- Com `--mcp-aud`, o assistente do convidado também publica ([auth.md](auth.md#publicar-por-mcp)). Um texto que o assistente leia pode tentar fazê-lo publicar algo que o convidado não pediu, e uma página publicada é pública na hora. A ferramenta é marcada como escrita que pode sobrescrever, então os clientes podem perguntar antes de cada chamada; mantenha essa confirmação ligada. Ela só alcança ids novos e as páginas do próprio convidado.
+- O `/mcp` aceita um pedido sem `Origin`. O tipo de conteúdo JSON e a recusa de qualquer outro `Origin` impedem que uma página de terceiros o chame com o login do convidado.
 - Não há cota por identidade, só os limites `--publish-max-*` por envio.
 - O convidado não arquiva, não renomeia e não apaga, nem os próprios dumps. Um dump que você arquivou continua arquivado quando ele publica de novo. Um dump que você colocou na home continua na home, então um envio posterior do convidado aparece nela sem nova revisão.
 

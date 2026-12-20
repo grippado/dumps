@@ -283,6 +283,86 @@ func (s *server) fail(w http.ResponseWriter, user, what string, err error) {
 	reply(w, http.StatusInternalServerError, "falha no servidor; confira com dumps list")
 }
 
+func (s *server) checkPublisher(who principal) error {
+	if !validPublisher(who.user) {
+		s.logf("publish negado: identidade sem nome utilizável")
+		return apiError{http.StatusForbidden, "publicador não identificado"}
+	}
+	if s.publishOnly && s.guestAuthors[normalizeOwner(who.user)] == "" {
+		s.logf("publish negado a %s: identidade sem nome em --guest-authors", who.user)
+		return apiError{http.StatusForbidden, "publicador sem nome configurado no servidor"}
+	}
+	return nil
+}
+
+func (s *server) trySlot() (func(), bool) {
+	if s.publish.slots == nil {
+		return func() {}, true
+	}
+	select {
+	case s.publish.slots <- struct{}{}:
+		return func() { <-s.publish.slots }, true
+	default:
+		return nil, false
+	}
+}
+
+func (s *server) takeSlot(w http.ResponseWriter) (func(), bool) {
+	release, ok := s.trySlot()
+	if !ok {
+		w.Header().Set("Retry-After", "5")
+		reply(w, http.StatusServiceUnavailable, "publicações demais em andamento")
+	}
+	return release, ok
+}
+
+func (s *server) limitUpload(w http.ResponseWriter, r *http.Request, max int64) (*http.ResponseController, bool) {
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(s.publish.timeout)
+	if err := rc.SetWriteDeadline(deadline.Add(time.Minute)); err != nil {
+		s.logf("publish recusado: o ResponseWriter não aceita prazos: %v", err)
+		reply(w, http.StatusInternalServerError, "o servidor não aplica prazos de escrita")
+		return nil, false
+	}
+	if err := rc.SetReadDeadline(deadline); err != nil {
+		s.logf("publish recusado: o ResponseWriter não aceita prazos: %v", err)
+		reply(w, http.StatusInternalServerError, "o servidor não aplica prazos de leitura")
+		return nil, false
+	}
+	r.Body = http.MaxBytesReader(w, io.NopCloser(&idleReader{r: r.Body, rc: rc, idle: s.publish.idle, deadline: deadline}), max)
+	return rc, true
+}
+
+func (s *server) uploadDir() (string, error) {
+	staging := filepath.Join(s.root, "dumps-staging")
+	if err := os.MkdirAll(staging, 0o755); err != nil {
+		return "", err
+	}
+	cleanStaleUploads(staging)
+	return os.MkdirTemp(staging, uploadDirPrefix)
+}
+
+func (s *server) finishPublish(ctx context.Context, rc *http.ResponseController, up string, fields *publishFields, hasThumb bool, who principal) (string, string, int64, error) {
+	if s.publishOnly {
+		if err := checkGuestBundle(filepath.Join(up, "content")); err != nil {
+			return "", "", 0, err
+		}
+		fields.Bar, fields.Footer = nil, nil
+		fields.Authors = []publishAuthor{{Name: s.guestAuthors[normalizeOwner(who.user)]}}
+	}
+	if ctx.Err() != nil {
+		return "", "", 0, apiError{http.StatusRequestTimeout, "tempo esgotado"}
+	}
+	if err := rc.SetWriteDeadline(time.Now().Add(lockWait + time.Minute)); err != nil {
+		s.logf("publish: prazo de escrita não renovado: %v", err)
+	}
+	id, pageURL, size, err := s.commitPublish(up, fields, hasThumb, who)
+	if err == nil {
+		s.logf("publish %s por %s", id, who.user)
+	}
+	return id, pageURL, size, err
+}
+
 func (s *server) servePublish(w http.ResponseWriter, r *http.Request, who principal) {
 	user := who.user
 	cfg := s.publish
@@ -290,14 +370,8 @@ func (s *server) servePublish(w http.ResponseWriter, r *http.Request, who princi
 		reply(w, http.StatusNotFound, "não encontrado")
 		return
 	}
-	if !validPublisher(user) {
-		s.logf("publish negado: identidade sem nome utilizável")
-		reply(w, http.StatusForbidden, "publicador não identificado")
-		return
-	}
-	if s.publishOnly && s.guestAuthors[normalizeOwner(user)] == "" {
-		s.logf("publish negado a %s: identidade sem nome em --guest-authors", user)
-		reply(w, http.StatusForbidden, "publicador sem nome configurado no servidor")
+	if err := s.checkPublisher(who); err != nil {
+		s.fail(w, user, "publish", err)
 		return
 	}
 	mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -309,39 +383,18 @@ func (s *server) servePublish(w http.ResponseWriter, r *http.Request, who princi
 		reply(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 		return
 	}
-	if cfg.slots != nil {
-		select {
-		case cfg.slots <- struct{}{}:
-			defer func() { <-cfg.slots }()
-		default:
-			w.Header().Set("Retry-After", "5")
-			reply(w, http.StatusServiceUnavailable, "publicações demais em andamento")
-			return
-		}
+	release, ok := s.takeSlot(w)
+	if !ok {
+		return
 	}
+	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), cfg.timeout)
 	defer cancel()
-	rc := http.NewResponseController(w)
-	deadline := time.Now().Add(cfg.timeout)
-	if err := rc.SetWriteDeadline(deadline.Add(time.Minute)); err != nil {
-		s.logf("publish recusado: o ResponseWriter não aceita prazos: %v", err)
-		reply(w, http.StatusInternalServerError, "o servidor não aplica prazos de escrita")
+	rc, ok := s.limitUpload(w, r, cfg.maxBody)
+	if !ok {
 		return
 	}
-	if err := rc.SetReadDeadline(deadline); err != nil {
-		s.logf("publish recusado: o ResponseWriter não aceita prazos: %v", err)
-		reply(w, http.StatusInternalServerError, "o servidor não aplica prazos de leitura")
-		return
-	}
-	r.Body = http.MaxBytesReader(w, io.NopCloser(&idleReader{r: r.Body, rc: rc, idle: cfg.idle, deadline: deadline}), cfg.maxBody)
-
-	staging := filepath.Join(s.root, "dumps-staging")
-	if err := os.MkdirAll(staging, 0o755); err != nil {
-		s.fail(w, user, "publish", err)
-		return
-	}
-	cleanStaleUploads(staging)
-	up, err := os.MkdirTemp(staging, uploadDirPrefix)
+	up, err := s.uploadDir()
 	if err != nil {
 		s.fail(w, user, "publish", err)
 		return
@@ -362,27 +415,11 @@ func (s *server) servePublish(w http.ResponseWriter, r *http.Request, who princi
 		s.fail(w, user, "publish", err)
 		return
 	}
-	if s.publishOnly {
-		if err := checkGuestBundle(filepath.Join(up, "content")); err != nil {
-			s.fail(w, user, "publish", err)
-			return
-		}
-		fields.Bar, fields.Footer = nil, nil
-		fields.Authors = []publishAuthor{{Name: s.guestAuthors[normalizeOwner(user)]}}
-	}
-	if ctx.Err() != nil {
-		reply(w, http.StatusRequestTimeout, "tempo esgotado")
-		return
-	}
-	if err := rc.SetWriteDeadline(time.Now().Add(lockWait + time.Minute)); err != nil {
-		s.logf("publish: prazo de escrita não renovado: %v", err)
-	}
-	id, pageURL, size, err := s.commitPublish(up, fields, hasThumb, who)
+	id, pageURL, size, err := s.finishPublish(ctx, rc, up, fields, hasThumb, who)
 	if err != nil {
 		s.fail(w, user, "publish", err)
 		return
 	}
-	s.logf("publish %s por %s", id, user)
 	w.Header().Set("Content-Type", "application/json")
 	b, _ := json.Marshal(map[string]any{"ok": true, "id": id, "url": pageURL, "bytes": size})
 	w.Write(append(b, '\n'))
