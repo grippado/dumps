@@ -601,14 +601,19 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 	}
 	pageURL := strings.TrimRight(s.baseURL, "/") + "/" + id + "/"
 	ogImage := ""
-	if hasThumb {
+	thumbFile := filepath.Join(up, "thumb.jpg")
+	kept := !hasThumb && thumbStored(s.root, id, prev)
+	if kept {
+		thumbFile = thumbPath(s.root, id)
+	}
+	if hasThumb || kept {
 		ogImage = strings.TrimRight(s.baseURL, "/") + "/_/thumbs/" + id + ".jpg?v=" + now.Format("20060102150405")
 	}
 	doc, names, items := authorsDoc(f.Authors)
 	m := manifest{
 		"v": 1, "id": id, "title": title, "kind": f.Kind, "entry": "index.html", "source_name": f.SourceName,
 		"bytes": 0, "created": created, "updated": stamp, "url": pageURL, "machine": s.publish.machine,
-		"bar": barOn, "footer": footer, "authors": items, "thumb": hasThumb, "archived": archived,
+		"bar": barOn, "footer": footer, "authors": items, "thumb": hasThumb || kept, "archived": archived,
 		"title_locked": titleLocked, "source": source, "publisher": publisher,
 	}
 	if owned {
@@ -627,6 +632,9 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 		return "", "", 0, err
 	}
 	spec := prepareSpec{Title: title, URL: pageURL, Version: barVersion(bar), Authors: doc, Bar: barOn, Footer: footer, OGImage: ogImage, OGAuthor: names}
+	if ogImage != "" {
+		spec.OGWidth, spec.OGHeight = thumbSize(thumbFile)
+	}
 
 	stage := ".pub-" + id
 	st := j("dumps-staging", stage)

@@ -187,6 +187,7 @@ com a URL que o dono do servidor passou e faça login. A skill passa a oferecê-
   arquivo HTML, a menos que você confirme que o conteúdo pode ser público.
 - Qualquer pessoa com o link abre a página. Página nova fica fora da home até o dono do servidor a listar.
 - Uma página é um arquivo HTML de até 2 MiB.
+- Quando o assistente consegue gerar a imagem, a skill envia uma capa para a home e para a prévia do link. Senão, a página é publicada sem capa, e o dono do servidor pode pôr uma com `dumps thumb <id>`.
 - Peça para atualizar a página e a skill envia a nova versão com o mesmo id. O conteúdo anterior se
   perde.
 - Quem lista, renomeia e apaga páginas é o dono do servidor.

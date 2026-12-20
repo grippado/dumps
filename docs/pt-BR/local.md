@@ -103,9 +103,19 @@ O `dumps publish` tira um screenshot de 1280x800 do `index.html` com o Chrome he
 - Ordem de busca do Chrome: `DUMPS_CHROME`, depois Google Chrome, Brave e Chromium em `/Applications` (macOS), depois `google-chrome`, `chromium` e `chromium-browser` no `PATH`.
 - Redução: `sips` no macOS, `magick` ou `convert` (ImageMagick) no Linux.
 
-Sem navegador ou sem conversor, a publicação segue. O CLI avisa e a home mostra um placeholder com a inicial do título. As tags Open Graph entram sem imagem.
+Sem navegador ou sem conversor, a publicação segue. O CLI avisa e a home mostra um placeholder com a inicial do título. As tags Open Graph entram sem imagem. Ao republicar um dump que já tem miniatura, ela é mantida.
 
 A página é aberta por `file://`, então referências a caminhos absolutos (`/assets/x.css`) não carregam na miniatura. Use caminhos relativos nas pastas que você publica.
+
+Para pôr ou trocar a miniatura de um dump já publicado sem publicar de novo, por exemplo um que veio [por MCP](auth.md#publicar-por-mcp):
+
+```bash
+dumps thumb <id>
+dumps thumb <id> --image capa.jpg
+dumps thumb --missing
+```
+
+A primeira forma fotografa, na sua máquina, uma cópia do conteúdo que está no servidor (exige `python3`). A página pode ser de outro publicador, então o Chrome só alcança os arquivos daquele dump: nada de arquivos locais, serviços locais ou rede. Fontes e imagens que a página carrega de outros sites não aparecem; nesse caso, use `--image`. O servidor confere a imagem (JPEG, 16:10, de 320x200 a 1920x1200), regrava e só escreve a imagem e o manifest. A página em si não muda, então a prévia do link (`og:image`) só ganha a imagem na próxima publicação.
 
 ## Observações
 

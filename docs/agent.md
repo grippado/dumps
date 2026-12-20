@@ -187,6 +187,7 @@ with the URL the server owner gave you and sign in. The skill then offers it as 
   HTML file instead, unless you confirm the content can be public.
 - Anyone with the link can open the page. A new page stays off the home until the server owner lists it.
 - One page is one HTML file of up to 2 MiB.
+- When the assistant can produce the image, the skill sends a cover for the home and the link preview. Otherwise the page is published without one, and the server owner can add it with `dumps thumb <id>`.
 - Ask to update the page and the skill sends the new version with the same id. The previous content is
   lost.
 - The server owner lists, renames and deletes pages.

@@ -67,7 +67,7 @@ A manifest looks like this:
 }
 ```
 
-`kind` is `file` or `dir`. `source` is `cli` or `agent`: `dumps publish --source agent` stores `agent`, and a republish without the flag keeps the previous value. Manifests written before this field existed have no `source`. A dump published over HTTPS also has `publisher`, the identity the login mode returned (see [Publish flow over HTTPS](#publish-flow-over-https)).
+`kind` is `file` or `dir`. `source` is `cli` or `agent`: `dumps publish --source agent` stores `agent`, and a republish without the flag keeps the previous value. Manifests written before this field existed have no `source`. `thumb_v` exists only after `dumps thumb`: it versions the image link on the home, because `updated` does not change there. A dump published over HTTPS also has `publisher`, the identity the login mode returned (see [Publish flow over HTTPS](#publish-flow-over-https)).
 
 ## Publish flow
 
@@ -96,7 +96,7 @@ With `DUMPS_TRANSPORT=https` the CLI never touches ssh. It validates the source 
 
 The shared bar `dumps/_/dumps-bar.js` is never taken from the request: it runs inside every dump, and a publisher credential must not be able to replace it. The publish uses the bar already installed, and its hash is the `?v=` of the injected script tag. The manifest gets one extra field, `publisher`, with the authenticated identity; the home and the listing do not show it.
 
-`dumps list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `verify`, `pull`, `install-dumpsd`, `rollback-dumpsd` and `serve-local` still need ssh and refuse to run on this transport.
+`dumps list`, `archive`, `unarchive`, `edit`, `thumb`, `rm`, `regen`, `verify`, `pull`, `install-dumpsd`, `rollback-dumpsd` and `serve-local` still need ssh and refuse to run on this transport.
 
 ## Pull flow
 
@@ -109,7 +109,7 @@ The shared bar `dumps/_/dumps-bar.js` is never taken from the request: it runs i
 
 ## Single writer and the lock
 
-`render`, `activate`, the HTTPS publish and every admin action (`archive`, `unarchive`, `title`, `delete`) take an exclusive `flock` on `dumps-meta/.render.lock` and wait up to 60 seconds. This serializes concurrent publishes and admin clicks. Home and listing are written to a temporary file in the target directory, synced and renamed, so a reader never sees a half-written page. `dumpsd` ignores SIGHUP so a dropped ssh session does not kill it mid-write.
+`render`, `activate`, the HTTPS publish and every admin action (`archive`, `unarchive`, `title`, `thumb`, `delete`) take an exclusive `flock` on `dumps-meta/.render.lock` and wait up to 60 seconds. This serializes concurrent publishes and admin clicks. Home and listing are written to a temporary file in the target directory, synced and renamed, so a reader never sees a half-written page. `dumpsd` ignores SIGHUP so a dropped ssh session does not kill it mid-write.
 
 `render --no-lock` exists for callers that already hold the lock. Do not use it day to day.
 
@@ -125,7 +125,7 @@ The admin page is the private listing at `<DUMPS_LIST_URL>`. In production the d
 
 In local mode there is no proxy: `dumpsd serve --auth none --static` (or `--auth jwt --static --serve-dumps`) has two listeners, the dumps on `DUMPS_LISTEN` and the admin (listing and API) on `DUMPS_ADMIN_LISTEN`. The API accepts only the admin origin, so JavaScript in a dump cannot call it.
 
-From the terminal, `dumps archive|unarchive|edit|rm <id>` runs `dumpsd apply` on the server over ssh instead of the HTTP API. It does not go through the login, because whoever gets there already has ssh.
+From the terminal, `dumps archive|unarchive|edit|thumb|rm <id>` runs `dumpsd apply` on the server over ssh instead of the HTTP API. It does not go through the login, because whoever gets there already has ssh.
 
 `archive` removes a dump from the home but keeps its link alive. `delete` removes the content, manifest and thumbnail.
 

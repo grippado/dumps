@@ -31,7 +31,7 @@ func TestCLIHTTPSTransportGuards(t *testing.T) {
 		}
 		return string(out), code
 	}
-	for _, verb := range []string{"list", "rm", "archive", "unarchive", "edit", "regen", "verify", "install-dumpsd", "rollback-dumpsd", "serve-local"} {
+	for _, verb := range []string{"list", "rm", "archive", "unarchive", "edit", "thumb", "regen", "verify", "install-dumpsd", "rollback-dumpsd", "serve-local"} {
 		out, code := run(nil, verb, "x")
 		if code != 1 || !strings.Contains(out, "precisa de ssh") {
 			t.Fatalf("%s: %d %s", verb, code, out)

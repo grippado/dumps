@@ -55,6 +55,18 @@ func applyCmd(args []string) int {
 			return 1
 		}
 		err = s.setField(id, func(m manifest) { m["title"] = title; m["title_locked"] = true })
+	case "thumb":
+		raw, rerr := io.ReadAll(io.LimitReader(os.Stdin, maxThumbBytes+1))
+		if rerr != nil || len(raw) > maxThumbBytes {
+			fmt.Fprintln(os.Stderr, "erro: miniatura ilegível ou grande demais")
+			return 1
+		}
+		img, terr := cleanThumb(raw)
+		if terr != nil {
+			fmt.Fprintln(os.Stderr, "erro:", terr)
+			return 1
+		}
+		err = s.setThumb(id, img)
 	case "delete":
 		err = s.remove(id, true)
 	default:

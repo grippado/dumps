@@ -20,7 +20,7 @@ const (
 	mcpTool       = "publish_page"
 	mcpLatest     = "2025-11-25"
 	maxMCPHTML    = 2 << 20
-	maxMCPBody    = 2*maxMCPHTML + smallMCPBody
+	maxMCPBody    = 2*maxMCPHTML + (maxMCPThumb+2)/3*4 + smallMCPBody
 	smallMCPBody  = 64 << 10
 	mcpParseError = -32700
 	mcpBadRequest = -32600
@@ -46,6 +46,7 @@ type mcpPublishArgs struct {
 	Title *string `json:"title"`
 	HTML  *string `json:"html"`
 	ID    *string `json:"id"`
+	Thumb *string `json:"thumbnail_jpeg_base64"`
 }
 
 func mcpTools() []any {
@@ -61,9 +62,10 @@ func mcpTools() []any {
 			"additionalProperties": false,
 			"required":             []string{"title", "html"},
 			"properties": map[string]any{
-				"title": text("Page title, 1 to 200 characters."),
-				"html":  text("The complete HTML document, in UTF-8, up to 2 MiB. Inline the CSS, JavaScript and images: no other file can be sent. JavaScript runs, in an isolated origin with no persistent storage."),
-				"id":    text("Optional. The last part of the page link: lowercase letters, digits and hyphens, up to 63 characters. For a new page, pass it when the user asks for a specific id, or leave it out and the server picks one. To update a page, pass its id. An id that belongs to someone else is refused."),
+				"title":                 text("Page title, 1 to 200 characters."),
+				"html":                  text("The complete HTML document, in UTF-8, up to 2 MiB. Inline the CSS, JavaScript and images: no other file can be sent. JavaScript runs, in an isolated origin with no persistent storage."),
+				"id":                    text("Optional. The last part of the page link: lowercase letters, digits and hyphens, up to 63 characters. For a new page, pass it when the user asks for a specific id, or leave it out and the server picks one. To update a page, pass its id. An id that belongs to someone else is refused."),
+				"thumbnail_jpeg_base64": text("Optional. Cover image of the page for the home card and the link preview: a JPEG in base64, 16:10, ideally 640x400 and under 40 KB (320x200 to 1920x1200, up to 512 KiB). Prefer a screenshot of the rendered page, or a cover made for its theme. Pass only the exact bytes of an image file you produced with a tool; never write base64 from memory. If you cannot produce one, leave it out: the page is published without a cover, and an update keeps the cover it already has. An invalid image refuses the whole call and nothing changes."),
 			},
 		},
 		"outputSchema": map[string]any{
@@ -254,7 +256,7 @@ func (s *server) mcpPublish(ctx context.Context, rc *http.ResponseController, ra
 func (s *server) publishHTML(ctx context.Context, rc *http.ResponseController, raw json.RawMessage, who principal) (string, string, int64, error) {
 	var args mcpPublishArgs
 	if err := strictJSON(raw, &args); err != nil || args.Title == nil || args.HTML == nil {
-		return "", "", 0, apiError{http.StatusBadRequest, "argumentos inválidos: envie title e html em texto, id é opcional, e nenhum outro campo"}
+		return "", "", 0, apiError{http.StatusBadRequest, "argumentos inválidos: envie title e html em texto, id e thumbnail_jpeg_base64 são opcionais, e nenhum outro campo"}
 	}
 	if strings.TrimSpace(*args.HTML) == "" {
 		return "", "", 0, apiError{http.StatusBadRequest, "html vazio"}
@@ -272,6 +274,22 @@ func (s *server) publishHTML(ctx context.Context, rc *http.ResponseController, r
 	if err := validateFields(fields); err != nil {
 		return "", "", 0, err
 	}
+	encoded, hasThumb := "", args.Thumb != nil && strings.TrimSpace(*args.Thumb) != ""
+	if hasThumb {
+		encoded = *args.Thumb
+	} else {
+		var err error
+		if encoded, hasThumb, err = declaredThumb([]byte(*args.HTML)); err != nil {
+			return "", "", 0, err
+		}
+	}
+	var thumb []byte
+	if hasThumb {
+		var err error
+		if thumb, err = decodeThumb(encoded); err != nil {
+			return "", "", 0, err
+		}
+	}
 	up, err := s.uploadDir()
 	if err != nil {
 		return "", "", 0, err
@@ -287,5 +305,10 @@ func (s *server) publishHTML(ctx context.Context, rc *http.ResponseController, r
 	if err := normalizeModes(content); err != nil {
 		return "", "", 0, err
 	}
-	return s.finishPublish(ctx, rc, up, fields, false, who)
+	if hasThumb {
+		if err := os.WriteFile(filepath.Join(up, "thumb.jpg"), thumb, 0o600); err != nil {
+			return "", "", 0, err
+		}
+	}
+	return s.finishPublish(ctx, rc, up, fields, hasThumb, who)
 }

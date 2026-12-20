@@ -67,7 +67,7 @@ Um manifest tem este formato:
 }
 ```
 
-`kind` é `file` ou `dir`. `source` é `cli` ou `agent`: `dumps publish --source agent` grava `agent`, e republicar sem a flag mantém o valor anterior. Manifests gravados antes de esse campo existir não têm `source`. Um dump publicado por HTTPS também tem `publisher`, a identidade que o modo de login devolveu (veja [Fluxo do publish por HTTPS](#fluxo-do-publish-por-https)).
+`kind` é `file` ou `dir`. `source` é `cli` ou `agent`: `dumps publish --source agent` grava `agent`, e republicar sem a flag mantém o valor anterior. Manifests gravados antes de esse campo existir não têm `source`. `thumb_v` só existe depois de um `dumps thumb`: ele dá versão ao link da imagem na home, porque ali o `updated` não muda. Um dump publicado por HTTPS também tem `publisher`, a identidade que o modo de login devolveu (veja [Fluxo do publish por HTTPS](#fluxo-do-publish-por-https)).
 
 ## Fluxo do publish
 
@@ -96,7 +96,7 @@ Com `DUMPS_TRANSPORT=https` o CLI nunca encosta no ssh. Ele valida a origem e ge
 
 A barra compartilhada `dumps/_/dumps-bar.js` nunca vem do pedido: ela roda dentro de todo dump, e uma credencial de publicação não pode conseguir trocá-la. O publish usa a barra já instalada, e o hash dela é o `?v=` da tag de script injetada. O manifest ganha um campo a mais, `publisher`, com a identidade autenticada; a home e a listagem não o mostram.
 
-`dumps list`, `archive`, `unarchive`, `edit`, `rm`, `regen`, `pull`, `verify`, `install-dumpsd`, `rollback-dumpsd` e `serve-local` ainda precisam de ssh e se recusam a rodar neste transporte.
+`dumps list`, `archive`, `unarchive`, `edit`, `thumb`, `rm`, `regen`, `pull`, `verify`, `install-dumpsd`, `rollback-dumpsd` e `serve-local` ainda precisam de ssh e se recusam a rodar neste transporte.
 
 ## Fluxo do pull
 
@@ -109,7 +109,7 @@ A barra compartilhada `dumps/_/dumps-bar.js` nunca vem do pedido: ela roda dentr
 
 ## Escritor único e lock
 
-`render`, `activate`, o publish por HTTPS e toda ação do admin (`archive`, `unarchive`, `title`, `delete`) pegam um `flock` exclusivo em `dumps-meta/.render.lock` e esperam até 60 segundos. Isso serializa publicações e cliques de admin concorrentes. Home e listagem são gravadas num arquivo temporário na pasta de destino, sincronizadas e renomeadas, então o leitor nunca vê uma página pela metade. O `dumpsd` ignora SIGHUP, para que uma sessão ssh derrubada não o mate no meio da escrita.
+`render`, `activate`, o publish por HTTPS e toda ação do admin (`archive`, `unarchive`, `title`, `thumb`, `delete`) pegam um `flock` exclusivo em `dumps-meta/.render.lock` e esperam até 60 segundos. Isso serializa publicações e cliques de admin concorrentes. Home e listagem são gravadas num arquivo temporário na pasta de destino, sincronizadas e renomeadas, então o leitor nunca vê uma página pela metade. O `dumpsd` ignora SIGHUP, para que uma sessão ssh derrubada não o mate no meio da escrita.
 
 O `render --no-lock` existe para quem já segura o lock. Não use no dia a dia.
 
@@ -125,7 +125,7 @@ A página do admin é a listagem privada em `<DUMPS_LIST_URL>`. Em produção o 
 
 No modo local não há proxy: o `dumpsd serve --auth none --static` (ou `--auth jwt --static --serve-dumps`) tem dois listeners, os dumps em `DUMPS_LISTEN` e o admin (listagem e API) em `DUMPS_ADMIN_LISTEN`. A API só aceita a origem do admin, então o JavaScript de um dump não consegue chamá-la.
 
-Pelo terminal, `dumps archive|unarchive|edit|rm <id>` executa o `dumpsd apply` no servidor por ssh, em vez da API HTTP. Não passa pelo login, porque quem chega ali já tem ssh.
+Pelo terminal, `dumps archive|unarchive|edit|thumb|rm <id>` executa o `dumpsd apply` no servidor por ssh, em vez da API HTTP. Não passa pelo login, porque quem chega ali já tem ssh.
 
 `archive` tira um dump da home mas mantém o link no ar. `delete` remove o conteúdo, o manifest e a miniatura.
 

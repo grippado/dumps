@@ -129,7 +129,7 @@ split_dest_flag() {
         shift 2 ;;
       --to=*|-to)
         echo "erro: use --to <destino>, separado por espaço" >&2; exit 1 ;;
-      --title|--author|--id|--source)
+      --title|--author|--id|--source|--image)
         ARGS+=("$1")
         shift
         if [[ $# -gt 0 ]]; then
@@ -201,6 +201,7 @@ if [[ -n "${DUMPS_BLOCKED_PATHS:-}" ]]; then
 fi
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=30)
 _THUMB_PROFILE=""
+_THUMB_PROXY=""
 [[ "$ROOT" != *"'"* ]] || { echo "erro: DUMPS_ROOT não pode ter aspas simples" >&2; exit 1; }
 SERVICE="${DUMPS_SERVICE:-none}"
 TARGET="${DUMPS_TARGET:-linux/arm64}"
@@ -234,6 +235,9 @@ Uso:
   dumps archive <id>
   dumps unarchive <id>
   dumps edit <id> --title <texto>
+  dumps thumb <id>...                fotografa o conteúdo que está no servidor e grava como miniatura, sem republicar
+  dumps thumb <id> --image <arquivo.jpg>   usa um JPEG 16:10 seu
+  dumps thumb --missing              faz o mesmo em todos os dumps sem miniatura
   dumps rm <id>
   dumps regen                        regenera home e listagem a partir dos manifests
   dumps pull <id>... --from <destino> [--dry] [--force]   traz do destino remoto para o dumps local (pula o que já existe; --force substitui)
@@ -254,6 +258,8 @@ do ambiente. DUMPS_BLOCKED_PATHS do ambiente e da config padrão continuam valen
 
 archive tira o dump da home pública sem tirar do ar; unarchive devolve.
 --hidden publica já arquivado: o link funciona, mas o dump não entra na home.
+thumb só grava a imagem e o manifest: conteúdo, datas, dono e estado na home ficam iguais, e o Open Graph da página
+só passa a usar a imagem no próximo publish.
 edit troca o título na home e na listagem; a barra do HTML só muda no próximo publish.
 Home e listagem são montadas no servidor pelo dumpsd, o único escritor.
 pull é uma importação pontual, só do remoto para o local: lê o destino --from por ssh (o transporte https não lê),
@@ -893,17 +899,24 @@ thumb_cleanup() {
     rm -rf "$_THUMB_PROFILE"
     _THUMB_PROFILE=""
   fi
+  if [[ -n "${_THUMB_PROXY:-}" ]]; then
+    kill "$_THUMB_PROXY" 2>/dev/null || true
+    wait "$_THUMB_PROXY" 2>/dev/null || true
+    _THUMB_PROXY=""
+  fi
 }
 
 make_thumb() {
-  local dir="$1" out="$2" chrome profile pid waited=0
+  local dir="$1" out="$2" url="${3:-file://$1/index.html}" proxy="${4:-}" chrome profile pid waited=0
+  local -a isolate=()
+  [[ -z "$proxy" ]] || isolate=("--proxy-server=$proxy" "--proxy-bypass-list=<-loopback>" "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" --disable-background-networking --use-mock-keychain)
   chrome="$(chrome_bin)" || return 1
   profile="$(mktemp -d)"
   _THUMB_PROFILE="$profile"
   "$chrome" --headless=new --disable-gpu --hide-scrollbars --mute-audio --no-first-run \
     --no-default-browser-check --disable-extensions --user-data-dir="$profile" \
     --window-size=1280,800 --virtual-time-budget=2500 \
-    --screenshot="$out.png" "file://$dir/index.html" >/dev/null 2>&1 &
+    ${isolate[@]+"${isolate[@]}"} --screenshot="$out.png" "$url" >/dev/null 2>&1 &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     if [[ $waited -ge 25 ]]; then
@@ -1048,9 +1061,13 @@ publish() {
     cp "$real" "$work/content/index.html"
   fi
   bytes="$(total_bytes "$work/content")"
-  local thumb=false
+  local thumb=false new_thumb=false
   if make_thumb "$work/content" "$work/thumb.jpg"; then
     thumb=true
+    new_thumb=true
+  elif [[ -n "$previous" && "$(jq -r '.thumb // false' <<<"$previous" 2>/dev/null)" == "true" ]] && remote "[ -f 'dumps/_/thumbs/$id.jpg' ]"; then
+    thumb=true
+    echo "aviso: miniatura não gerada, a anterior foi mantida" >&2
   else
     echo "aviso: miniatura não gerada, a home usa um placeholder" >&2
   fi
@@ -1074,7 +1091,7 @@ publish() {
     >"$work/manifest.json"
 
   push "$work/manifest.json" "dumps-meta/.$id.json.tmp"
-  if [[ "$thumb" == "true" ]]; then
+  if [[ "$new_thumb" == "true" ]]; then
     push "$work/thumb.jpg" "dumps-staging/$id.thumb.tmp"
   fi
   remote "bin/dumpsd prepare --dir 'dumps-staging/$id' --manifest 'dumps-meta/.$id.json.tmp'" <<<"$spec"
@@ -1228,10 +1245,14 @@ list_dumps() {
 }
 
 dumpsd_apply() {
-  local action="$1" id="$2" done_msg="$3" stdin="${4:-}" rc=0
+  local action="$1" id="$2" done_msg="$3" stdin="${4:-}" file="${5:-}" rc=0
   valid_id "$id" || die 1 "id inválido: $id"
   preflight
-  remote "bin/dumpsd apply --base-url '$BASE_URL' $action '$id'" <<<"$stdin" || rc=$?
+  if [[ -n "$file" ]]; then
+    remote "bin/dumpsd apply --base-url '$BASE_URL' $action '$id'" <"$file" || rc=$?
+  else
+    remote "bin/dumpsd apply --base-url '$BASE_URL' $action '$id'" <<<"$stdin" || rc=$?
+  fi
   case "$rc" in
     0) echo "$done_msg: $id" ;;
     5) echo "$done_msg: $id (home e listagem não foram regeneradas; rode: dumps regen${DEST:+ --to $DEST})" ;;
@@ -1264,6 +1285,128 @@ edit_dump() {
   [[ -n "$id" && "$has_title" == "true" ]] || die 1 "uso: dumps edit <id> --title <texto>"
   [[ -n "${title//[[:space:]]/}" ]] || die 1 "título vazio"
   dumpsd_apply title "$id" "título alterado" "$title"
+}
+
+thumb_proxy() {
+  python3 - "$1" "$2" <<'PY' >/dev/null 2>&1 &
+import http.server, os, sys, urllib.parse
+
+root, ready = sys.argv[1], sys.argv[2]
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=root, **kwargs)
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        if url.scheme != "http" or url.netloc != "dump.invalid":
+            self.send_error(403)
+            return
+        self.path = url.path or "/"
+        super().do_GET()
+
+    do_HEAD = do_GET
+
+    def list_directory(self, path):
+        self.send_error(404)
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+with open(ready + ".tmp", "w") as f:
+    f.write(str(server.server_address[1]))
+os.rename(ready + ".tmp", ready)
+server.serve_forever()
+PY
+  _THUMB_PROXY=$!
+}
+
+foreign_thumb() {
+  local dir="$1" out="$2" waited=0 rc=0
+  rm -f "$out.port"
+  thumb_proxy "$dir" "$out.port"
+  while [[ ! -s "$out.port" && $waited -lt 50 ]] && kill -0 "$_THUMB_PROXY" 2>/dev/null; do
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  if [[ -s "$out.port" ]]; then
+    make_thumb "$dir" "$out" "http://dump.invalid/" "http://127.0.0.1:$(cat "$out.port")" || rc=$?
+  else
+    rc=1
+  fi
+  thumb_cleanup
+  return "$rc"
+}
+
+thumb_one() {
+  local id="$1" image="$2" dir="$3/$1" rc=0
+  if [[ -z "$image" ]]; then
+    remote "[ -f 'dumps-meta/$id.json' ] && [ -d 'dumps/$id' ]" || rc=$?
+    [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+    [[ $rc -eq 0 ]] || die 1 "dump não existe: $id"
+    mkdir -p "$dir" || die 1 "não consegui criar a pasta temporária"
+    if [[ "$HOST" == "local" ]]; then
+      rsync -r "$ROOT/dumps/$id/" "$dir/" || rc=$?
+    else
+      rsync -rz -e "ssh ${SSH_OPTS[*]}" "$HOST:$ROOT/dumps/$id/" "$dir/" || rc=$?
+    fi
+    [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+    [[ $rc -eq 0 ]] || die 4 "falha ao copiar o conteúdo de $id"
+    [[ -f "$dir/index.html" || ! -f "$dir/dumps-guest.txt" ]] || mv "$dir/dumps-guest.txt" "$dir/index.html"
+    [[ -f "$dir/index.html" ]] || die 4 "$id não tem index.html; use --image <arquivo.jpg>"
+    image="$3/$id.jpg"
+    foreign_thumb "$dir" "$image" || die 4 "não consegui gerar a miniatura de $id; confira DUMPS_CHROME ou use --image <arquivo.jpg>"
+  fi
+  dumpsd_apply thumb "$id" "miniatura aplicada" "" "$image"
+}
+
+thumb_dumps() {
+  local image="" missing=false work id rc=0 fail=0 listed
+  local -a ids=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --image) [[ $# -ge 2 ]] || die 1 "--image precisa de valor"; image="$2"; shift 2 ;;
+      --missing) missing=true; shift ;;
+      -*) die 1 "opção desconhecida: $1" ;;
+      *) valid_id "$1" || die 1 "id inválido: $1"; ids+=("$1"); shift ;;
+    esac
+  done
+  if [[ "$missing" == "true" ]]; then
+    [[ ${#ids[@]} -eq 0 && -z "$image" ]] || die 1 "uso: dumps thumb --missing"
+  else
+    [[ ${#ids[@]} -gt 0 ]] || die 1 "uso: dumps thumb <id>... | dumps thumb <id> --image <arquivo.jpg> | dumps thumb --missing"
+  fi
+  if [[ -n "$image" ]]; then
+    [[ ${#ids[@]} -eq 1 ]] || die 1 "--image vale para um id por vez"
+    [[ -f "$image" ]] || die 1 "não encontrado: $image"
+    guard_blocked "$(realpath "$image")"
+  else
+    command -v python3 >/dev/null || die 1 "python3 não encontrado nesta máquina; use --image <arquivo.jpg>"
+  fi
+  preflight
+  require_dumpsd_capability apply-thumb
+  if [[ "$missing" == "true" ]]; then
+    listed="$(fetch_manifests | jq -r '.[] | select((.thumb // false) | not) | .id')" || rc=$?
+    [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
+    [[ $rc -eq 0 ]] || die 4 "não consegui ler os manifests"
+    while IFS= read -r id; do
+      [[ -n "$id" ]] || continue
+      valid_id "$id" || { echo "aviso: id inválido ignorado" >&2; continue; }
+      ids+=("$id")
+    done <<<"$listed"
+    [[ ${#ids[@]} -gt 0 ]] || { echo "nenhum dump sem miniatura"; return 0; }
+  fi
+  work="$(mktemp -d)"
+  THUMB_WORK="$work"
+  trap 'rm -rf "$THUMB_WORK"' EXIT
+  trap 'exit 130' INT TERM HUP
+  for id in "${ids[@]}"; do
+    rc=0
+    (trap 'thumb_cleanup; exit 130' INT TERM HUP; thumb_one "$id" "$image" "$work") || rc=$?
+    [[ $rc -ne 130 && $rc -ne 3 ]] || exit "$rc"
+    [[ $rc -eq 0 || $fail -ne 0 ]] || fail=$rc
+  done
+  [[ $fail -eq 0 ]] || exit "$fail"
 }
 
 regen_dump_pages() {
@@ -1717,7 +1860,7 @@ main() {
   if [[ "$TRANSPORT" == "https" ]]; then
     case "$cmd" in
       publish|config|dest|install-agent|-h|--help|help) ;;
-      list|archive|unarchive|edit|rm|regen|pull|verify|install-dumpsd|rollback-dumpsd|serve-local)
+      list|archive|unarchive|edit|thumb|rm|regen|pull|verify|install-dumpsd|rollback-dumpsd|serve-local)
         die 1 "o verbo '$cmd' precisa de ssh e não existe com DUMPS_TRANSPORT=https; com esse transporte só publish, config, dest e install-agent funcionam" ;;
     esac
   fi
@@ -1727,6 +1870,7 @@ main() {
     archive) archive_dump "$@" ;;
     unarchive) unarchive_dump "$@" ;;
     edit) edit_dump "$@" ;;
+    thumb) thumb_dumps "$@" ;;
     rm) remove_dump "$@" ;;
     regen) regen_dump_pages "$@" ;;
     pull) pull_dumps "$@" ;;
