@@ -55,7 +55,7 @@ func mcpTools() []any {
 		"title": "Publish page",
 		"description": "Publishes one self-contained HTML page and returns its public link. Anyone with the link can open it, with no login, as soon as this returns. " +
 			"Use it only when the user asks to publish. A new page stays off the home until an admin lists it. " +
-			"Pass id only to replace a page this same user published before: the previous content is lost.",
+			"The user can choose the id of a new page. If this same user already has a page with that id, it is replaced and the previous content is lost.",
 		"inputSchema": map[string]any{
 			"type":                 "object",
 			"additionalProperties": false,
@@ -63,7 +63,7 @@ func mcpTools() []any {
 			"properties": map[string]any{
 				"title": text("Page title, 1 to 200 characters."),
 				"html":  text("The complete HTML document, in UTF-8, up to 2 MiB. Inline the CSS, JavaScript and images: no other file can be sent. JavaScript runs, in an isolated origin with no persistent storage."),
-				"id":    text("Optional. The id of the page, which is the last part of its link: lowercase letters, digits and hyphens, up to 63 characters. Leave it out for a new page and the server picks one."),
+				"id":    text("Optional. The last part of the page link: lowercase letters, digits and hyphens, up to 63 characters. For a new page, pass it when the user asks for a specific id, or leave it out and the server picks one. To update a page, pass its id. An id that belongs to someone else is refused."),
 			},
 		},
 		"outputSchema": map[string]any{
