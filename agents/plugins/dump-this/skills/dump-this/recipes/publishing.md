@@ -24,18 +24,21 @@ Offer only what works here and now:
    list is empty and the default `dumps config` points to a verified destination, offer that one,
    labeled with its URL. With no CLI, offer no dumps destination. With a CLI that does not know
    `dest`, the default is the only dumps option.
-2. **Claude Artifact**, only when this harness is Claude and exposes an artifact tool.
-3. **ChatGPT Sites**, only when this harness is ChatGPT or Codex and exposes the Sites tool.
-4. **HTML file only**, without publishing.
+2. **Dumps connector**, only when the harness exposes a dumps `publish_page` tool. See
+   [Dumps connector](#dumps-connector) for how to recognize and label it.
+3. **Claude Artifact**, only when this harness is Claude and exposes an artifact tool.
+4. **ChatGPT Sites**, only when this harness is ChatGPT or Codex and exposes the Sites tool.
+5. **HTML file only**, without publishing.
 
 Apply these limits before showing the options:
 
-- `DUMP_THIS_PUBLISHER=native` means no dumps destination is offered. Offer the native publisher
-  and the file. A dumps destination is used under this profile only if the user names it.
+- `DUMP_THIS_PUBLISHER=native` means no dumps destination is offered, the dumps connector
+  included. Offer the native publisher and the file. A dumps destination is used under this
+  profile only if the user names it.
 - In enterprise mode, offer only destinations that pass [`enterprise.md`](enterprise.md).
 - Never invent a destination, and never offer a publisher this harness does not expose. The only
-  native options are a Claude Artifact in Claude and ChatGPT Sites in ChatGPT or Codex. Any other
-  connector or deploy tool is used only when the user names it.
+  native options are a Claude Artifact in Claude and ChatGPT Sites in ChatGPT or Codex. Any
+  connector or deploy tool other than the dumps connector is used only when the user names it.
 
 Use the harness's own question control when it has one. If it cannot show every option, or there
 is none, print a numbered list in the chat and wait for the answer. List first, and say so, the option that matches the
@@ -65,7 +68,40 @@ with the same `dumps publish ... --to <name>` command, with these differences:
   survive in the URL hash or in the page itself.
 - The server sets the footer name. `--author` and `--no-footer` have no effect.
 - This needs the dumps CLI on the machine where the agent runs, such as Claude Code on the user's
-  computer. A remote claude.ai session cannot use it: deliver the HTML file instead.
+  computer. A remote claude.ai session cannot use it: use the [dumps connector](#dumps-connector)
+  if the session has one, or deliver the HTML file.
+
+### Dumps connector
+
+A dumps server can offer a remote MCP connector, so the user can publish from a chat with no CLI,
+including on a phone. The harness then exposes a tool named `publish_page` that takes `title`,
+`html` and an optional `id`, and whose description says it publishes one HTML page and returns its
+public link. The name alone proves nothing: another vendor can expose a tool called
+`publish_page`. Offer it only when the connector's name, its server or the user identifies it as a
+dumps server, and the arguments match. In doubt, leave it out and do not call it. Label the option
+with the connector's name and say that anyone with the link can open the page.
+
+- Call it only after the user picks it or names it. A run that cannot ask uses it only when the
+  request names it and the content can be public. Otherwise follow the route without it.
+- Never use it for internal or company material, even when the user names the connector: its pages
+  open for anyone with the link. Do not call the tool. Deliver the HTML file, say why, and publish
+  only if the user then answers that this content can be public.
+- Send the complete page in `html`, never a shortened version, up to 2 MiB in one file. Keep it
+  lean: inline SVG instead of embedded photos. If it does not fit, reduce the page, or use the CLI
+  when the machine has it.
+- Pages run under the same limits as [HTTPS and guest destinations](#https-and-guest-destinations):
+  JavaScript works, storage does not survive a reload, and the server sets the footer name.
+- Leave `id` out for a new page, unless the user asked for a specific one. Keep the `id` the tool
+  returns. To update that page, send the whole new version with the same `id`: it replaces the
+  page, and the previous content is lost. Never guess an `id`.
+- If the tool returns an error, show it. After an error on a call with `id`, do not try another `id`
+  or drop it without asking: the page may belong to someone else. If the call ends without a clear answer, the page may be
+  live: say so and ask before calling again, because a call without `id` creates another page.
+- Report the URL the tool returned. A new page stays off the home, and an update leaves it
+  listed or unlisted as it was. The server owner lists, renames
+  or deletes pages, so do not suggest `dumps` commands.
+- If the connector asks for a login, the user completes it in the harness. Never ask for a code or
+  token in the chat.
 
 ### Register destinations
 
@@ -93,9 +129,12 @@ and there is no question to ask, do not publish: keep the HTML and say so. Read
 | Value | Route |
 |---|---|
 | `dumps` | Use the configured `dumps` CLI after checking `dumps config` and confirming the returned `DUMPS_URL` is the intended destination. |
-| `native` | Use the publisher native to the active, signed-in harness: Claude Artifacts in claude.ai, ChatGPT Sites when the Sites integration is available, or another publisher exposed by that harness. Never fall back to the dumps CLI. |
+| `native` | Use the publisher native to the active, signed-in harness: Claude Artifacts in claude.ai, ChatGPT Sites when the Sites integration is available, or another publisher exposed by that harness. The dumps connector does not count as native. Never fall back to the dumps CLI. |
 | `file` | Deliver the HTML in the approved local workspace; do not publish it. |
 | unset or `auto` | Use a native publisher exposed in the current harness. Otherwise use a verified dumps CLI configuration. If neither is available, deliver the HTML file. |
+
+The [dumps connector](#dumps-connector) is never part of this resolution, under any value: it needs
+the user to pick or name it.
 
 The account profile may choose a default route. For example, a personal profile can set
 `DUMP_THIS_PUBLISHER=dumps`, while a work profile can set `DUMP_THIS_PUBLISHER=native`. The public
@@ -123,7 +162,8 @@ the link, report the successful publication separately and do not claim that Vio
   the current account or workspace. A new Site is private by default. Keep its audience private
   unless the user requested a wider audience and the active account permits it. In Enterprise,
   public publishing is off by default and requires workspace permission.
-- **Other publishers:** Use only a native tool or connector available in the current harness and
+- **Other publishers:** The dumps connector has [its own rules](#dumps-connector) and is not a
+  native publisher. Use only a native tool or connector available in the current harness and
   authorized for the current account. If no such integration is exposed, return the portable HTML.
 
 Native publisher URLs belong to the account or workspace that is active when the tool runs. Report
