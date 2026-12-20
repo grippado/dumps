@@ -7,6 +7,9 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -100,6 +103,12 @@ func TestMCPPublishesThumbnail(t *testing.T) {
 
 func TestMCPWithoutThumbnailStillWorks(t *testing.T) {
 	s, root := newMCP(t)
+	for _, empty := range []string{"", " \n"} {
+		id := mcpPublished(t, s, map[string]any{"title": "vazio", "html": "<p>oi</p>", "thumbnail_jpeg_base64": empty})
+		if m := readManifest(t, root, id); m["thumb"] != false {
+			t.Errorf("%q: %v", empty, m["thumb"])
+		}
+	}
 	for name, html := range map[string]string{
 		"simples":         "<p>oi</p>",
 		"nome no texto":   "<p>dumps-thumbnail</p>",
@@ -123,7 +132,6 @@ func TestInvalidThumbnailChangesNothing(t *testing.T) {
 		scans.Write([]byte{0xff, 0xda})
 	}
 	cases := map[string][2]string{
-		"vazia":              {"", "base64 padrão"},
 		"não é base64":       {"não é base64!", "base64 padrão"},
 		"png":                {jpegB64([]byte("\x89PNG\r\n\x1a\n0000")), "precisa ser JPEG"},
 		"só a assinatura":    {jpegB64([]byte{0xff, 0xd8, 0xff, 0xe0}), "corrompido"},
@@ -338,7 +346,23 @@ func TestCLIThumb(t *testing.T) {
 	tools := filepath.Join(l.home, "tools")
 	os.MkdirAll(tools, 0o755)
 	seen := filepath.Join(l.home, "seen")
-	os.WriteFile(filepath.Join(tools, "chrome"), []byte("#!/bin/sh\nfor a; do case \"$a\" in --screenshot=*) cp '"+img+"' \"${a#--screenshot=}\";; file://*) cat \"${a#file://}\" >> '"+seen+"';; esac; done\n"), 0o755)
+	canary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "segredo local") }))
+	defer canary.Close()
+	os.WriteFile(filepath.Join(tools, "chrome"), []byte(`#!/bin/sh
+for a; do
+  case "$a" in
+    --proxy-server=*) proxy="${a#*=}" ;;
+    --proxy-bypass-list=*) echo "$a" >> '`+seen+`' ;;
+    --screenshot=*) cp '`+img+`' "${a#--screenshot=}" ;;
+    http*|file*) url="$a" ;;
+  esac
+done
+echo "url $url" >> '`+seen+`'
+curl -q -s --noproxy '' -x "$proxy" "$url" >> '`+seen+`'
+for u in '`+canary.URL+`/' http://dump.invalid/nao-existe http://dump.invalid/../../dumps-meta/dois.json; do
+  curl -q -s --path-as-is --noproxy '' -o /dev/null -w "$u %{http_code}\n" -x "$proxy" "$u" >> '`+seen+`'
+done
+`), 0o755)
 	os.WriteFile(filepath.Join(tools, "sips"), []byte("#!/bin/sh\nfor a; do last=\"$a\"; done\ncp '"+img+"' \"$last\"\n"), 0o755)
 	l.env = append(l.env, "PATH="+tools+":"+os.Getenv("PATH"), "DUMPS_CHROME="+filepath.Join(tools, "chrome"))
 
@@ -348,6 +372,8 @@ func TestCLIThumb(t *testing.T) {
 	if b, _ := os.ReadFile(seen); !strings.Contains(string(b), "corpo de dois") || strings.Contains(string(b), "corpo de um") || l.manifest(l.local, "dois")["thumb"] != true {
 		t.Fatalf("%s", b)
 	}
+	b, _ := os.ReadFile(seen)
+	expect(t, string(b), "--proxy-bypass-list=<-loopback>", "url http://dump.invalid/\n", canary.URL+"/ 403", "/nao-existe 404", "dois.json 404")
 	expect(t, l.mustRun("thumb", "--missing", "--to", "local"), "nenhum dump sem miniatura")
 	for _, args := range [][]string{{"thumb"}, {"thumb", "um", "dois", "--image", img}, {"thumb", "--missing", "um"}, {"thumb", "../x"}, {"thumb", "um", "--image", "/nao/existe.jpg"}} {
 		if out, code := l.run(append(args, "--to", "local")...); code != 1 {

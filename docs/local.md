@@ -115,7 +115,7 @@ dumps thumb <id> --image cover.jpg
 dumps thumb --missing
 ```
 
-The first form screenshots a copy of the content that is on the server, on your machine. The server checks the image (JPEG, 16:10, from 320x200 to 1920x1200), re-encodes it, and writes only the image and the manifest. The page itself does not change, so its link preview (`og:image`) gets the image only on the next publish.
+The first form screenshots a copy of the content that is on the server, on your machine (it needs `python3`). The page may come from another publisher, so Chrome reaches only the files of that dump: no local files, no local services and no network. Fonts or images the page loads from other sites do not show; use `--image` then. The server checks the image (JPEG, 16:10, from 320x200 to 1920x1200), re-encodes it, and writes only the image and the manifest. The page itself does not change, so its link preview (`og:image`) gets the image only on the next publish.
 
 ## Notes
 

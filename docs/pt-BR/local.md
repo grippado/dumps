@@ -115,7 +115,7 @@ dumps thumb <id> --image capa.jpg
 dumps thumb --missing
 ```
 
-A primeira forma fotografa, na sua máquina, uma cópia do conteúdo que está no servidor. O servidor confere a imagem (JPEG, 16:10, de 320x200 a 1920x1200), regrava e só escreve a imagem e o manifest. A página em si não muda, então a prévia do link (`og:image`) só ganha a imagem na próxima publicação.
+A primeira forma fotografa, na sua máquina, uma cópia do conteúdo que está no servidor (exige `python3`). A página pode ser de outro publicador, então o Chrome só alcança os arquivos daquele dump: nada de arquivos locais, serviços locais ou rede. Fontes e imagens que a página carrega de outros sites não aparecem; nesse caso, use `--image`. O servidor confere a imagem (JPEG, 16:10, de 320x200 a 1920x1200), regrava e só escreve a imagem e o manifest. A página em si não muda, então a prévia do link (`og:image`) só ganha a imagem na próxima publicação.
 
 ## Observações
 

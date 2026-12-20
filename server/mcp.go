@@ -274,7 +274,7 @@ func (s *server) publishHTML(ctx context.Context, rc *http.ResponseController, r
 	if err := validateFields(fields); err != nil {
 		return "", "", 0, err
 	}
-	encoded, hasThumb := "", args.Thumb != nil
+	encoded, hasThumb := "", args.Thumb != nil && strings.TrimSpace(*args.Thumb) != ""
 	if hasThumb {
 		encoded = *args.Thumb
 	} else {
