@@ -724,7 +724,7 @@ serve_local() {
 
 DUMP_THIS_REPO="${DUMPS_DUMP_THIS_REPO:-https://github.com/grippado/dump-this.git}"
 DUMP_THIS_TAG="${DUMPS_DUMP_THIS_TAG:-v1.3.0}"
-DUMP_THIS_SHA="${DUMPS_DUMP_THIS_SHA:-7e17ce43d5978c37fc9b3880832f51bc767c7638}"
+DUMP_THIS_SHA="${DUMPS_DUMP_THIS_SHA:-2576c4afd7066c29a742b04780907bed13faae9e}"
 
 link_into() {
   local src="$1" dest="$2"
