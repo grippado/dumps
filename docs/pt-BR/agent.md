@@ -113,6 +113,8 @@ cd dumps
 ln -s "$PWD/cli/dumps" ~/.local/bin/dumps
 ```
 
+`dumps install-agent` liga a skill e o comando `/dump-this` no Claude Code e no Codex. Se este checkout não tem a pasta `agents/`, baixa o tag fixado do `dump-this` em `grippado/dump-this`, verifica o commit e guarda em `~/.cache/dumps/dump-this/`. A skill agora mora nesse repositório; `dump-this@dumps` continua funcionando.
+
 ## Codex
 
 Instale pelo marketplace para que o Codex atualize a skill pelo repositório:
