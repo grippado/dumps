@@ -135,7 +135,7 @@ dumps dest list | add <name> ... | rm <name>
 | `config` | Prints the effective configuration: config file, host, root, URLs, service, target, auth, listeners, admin origin, site, blocked paths, authors, machine and GA |
 | `verify` | Checks a running instance and exits non-zero if any check fails. See [Verify an instance](#verify-an-instance) |
 | `dest` | Registers named publishing destinations. See [Destinations](#destinations) |
-| `install-agent` | Symlinks the `dump-this` skill and the `/dump-this` command for Claude Code, Codex or both (default `all`). See [agent.md](agent.md) |
+| `install-agent` | Symlinks the `dump-this` skill and the `/dump-this` command for Claude Code, Codex or both (default `all`). See [agent.md](agent.md) When the checkout has no `agents/` folder, it downloads the pinned `dump-this` tag from `grippado/dump-this`, checks the commit against the pinned SHA (exit 4 if it differs, nothing is linked) and keeps the verified copy in `~/.cache/dumps/dump-this/<sha>`. It refuses to create a dangling symlink. |
 
 Notes on `publish`:
 
