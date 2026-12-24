@@ -8,7 +8,11 @@
   "plugins": [
     {
       "name": "dump-this",
-      "source": "./agents/plugins/dump-this",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/grippado/dump-this.git",
+        "ref": "v1.3.0"
+      },
       "description": "Create polished, self-contained HTML artifacts and route them to the active publisher."
     }
   ]
