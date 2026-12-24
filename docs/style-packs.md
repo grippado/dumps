@@ -2,7 +2,7 @@
 
 A style pack is a reusable presentation guide for `dump-this`. It carries the design tokens, voice, examples and composition rules that an agent applies to an artifact. A pack declares which content formats it supports and defines guidance for all four existing style dial levels.
 
-The format is versioned independently from the skill. The first public example is [`field-notes.json`](../agents/plugins/dump-this/skills/dump-this/style-packs/field-notes.json), a landing-page pack that can be previewed at [Style packs](https://grippado.github.io/dumps/style-packs/).
+The format is versioned independently from the skill. The first public example is [`field-notes.json`](../agents/plugins/dump-this/skills/dump-this/style-packs/field-notes.json), a landing-page pack that can be previewed at [Style packs](https://grippado.github.io/dump-this/style-packs/).
 
 ## Pack structure
 
