@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://grippado.github.io/dump-this/spec/art-direction/v1/schema.json",
+  "title": "dump-this ArtDirection v1",
+  "type": "object",
+  "required": ["schemaVersion", "id", "seed", "input", "invariants", "freedom", "concept", "sections", "roles", "constraints"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
+    "seed": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[A-Za-z0-9_-]+$" },
+    "input": {
+      "type": "object",
+      "required": ["intent", "audience", "emotions", "intensity", "recipe", "style"],
+      "additionalProperties": false,
+      "properties": {
+        "intent": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "audience": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "emotions": {
+          "type": "object",
+          "required": ["primary"],
+          "additionalProperties": false,
+          "properties": {
+            "primary": { "type": "string", "minLength": 2, "maxLength": 40 },
+            "secondary": { "type": "string", "minLength": 2, "maxLength": 40 }
+          }
+        },
+        "intensity": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "recipe": { "enum": ["report", "story", "slides", "dashboard", "doc", "comparison", "changelog", "landing"] },
+        "style": { "enum": ["classic", "refined", "bold", "avant-garde", "mixxed-feel", "byos"] },
+        "mixxedMode": { "enum": ["direct", "overlay"] },
+        "stylePack": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" }
+      }
+    },
+    "invariants": {
+      "type": "object",
+      "required": ["content", "brand", "legibility", "accessibility"],
+      "additionalProperties": false,
+      "properties": {
+        "content": { "$ref": "#/$defs/rules" },
+        "brand": { "$ref": "#/$defs/rules" },
+        "legibility": { "$ref": "#/$defs/rules" },
+        "accessibility": { "$ref": "#/$defs/rules" }
+      }
+    },
+    "freedom": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["axis", "range"],
+        "additionalProperties": false,
+        "properties": {
+          "axis": { "enum": ["font-pairing", "color-roles", "composition", "geometry", "texture", "effects", "motion", "rhythm"] },
+          "range": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 80 } }
+        }
+      }
+    },
+    "concept": {
+      "type": "object",
+      "required": ["statement", "signatureElement", "derivedFrom"],
+      "additionalProperties": false,
+      "properties": {
+        "statement": { "type": "string", "minLength": 10, "maxLength": 300 },
+        "signatureElement": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "derivedFrom": { "const": "content" }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "required": ["id", "direction"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$" },
+          "direction": { "type": "string", "minLength": 10, "maxLength": 400 }
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "required": ["color", "type", "rhythm", "grid", "interaction", "motion"],
+      "additionalProperties": false,
+      "properties": {
+        "color": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "type": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "rhythm": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "grid": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "interaction": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "motion": { "type": "string", "minLength": 5, "maxLength": 300 }
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "required": ["minContrastRatio", "reducedMotion", "keyboard", "minViewportPx", "minTouchPx"],
+      "additionalProperties": false,
+      "properties": {
+        "minContrastRatio": { "type": "number", "minimum": 4.5 },
+        "reducedMotion": { "const": "respect" },
+        "keyboard": { "const": "required" },
+        "minViewportPx": { "type": "integer", "maximum": 360 },
+        "minTouchPx": { "type": "integer", "minimum": 44 },
+        "criticBudget": { "type": "integer", "minimum": 0, "maximum": 3 }
+      }
+    }
+  },
+  "$defs": {
+    "rules": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string", "minLength": 3, "maxLength": 200 } }
+  }
+}

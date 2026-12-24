@@ -18,6 +18,12 @@ The user can also give an art direction in prose ("like a Swiss poster", "Japane
 (a named movement or medium is level 3 or 4). Combine: "level 4, brutalist" is valid. When in
 doubt between two levels, pick the bolder one.
 
+## Mixxed Feel
+
+Beyond the four levels, the user can ask for Mixxed Feel: a page shaped by the feelings they name
+instead of a level, or a variation of the texture, effects, motion and rhythm of a style they already
+chose. Read `mixxed-feel.md` and `specialists.md` then. A named level or style on its own is never varied.
+
 ## Optional style packs
 
 When a user or organization supplies a Style Pack v1, check `supports` before applying it. Follow its
