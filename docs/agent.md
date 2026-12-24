@@ -83,6 +83,32 @@ style dial. Each pack keeps all four dial levels and declares the content format
 [Field Notes preview](https://grippado.github.io/dumps/style-packs/) applies one landing-page pack at
 all four levels. See the [pack format and validator](style-packs.md) to create a contribution.
 
+## dump-this has its own repository
+
+The `dump-this` skill is now maintained as a standalone project at
+[grippado/dump-this](https://github.com/grippado/dump-this), with its own site at
+<https://grippado.github.io/dump-this/>. It works without a dumps server, an account or telemetry. Install it
+from there:
+
+```bash
+claude plugin marketplace add grippado/dump-this
+claude plugin install dump-this@dump-this
+```
+
+```bash
+codex plugin marketplace add grippado/dump-this
+codex plugin add dump-this@dump-this
+```
+
+What stays the same:
+
+- `dump-this@dumps` keeps working. It is pinned to a tag of the standalone repository, so existing installs update as before.
+- `dumps install-agent` keeps working and fetches the pinned skill when `agents/` is not present.
+- The dumps CLI and the connector stay optional publishers. The skill still asks before it publishes anywhere, and the enterprise rules do not change.
+- Authorship and the MIT license are unchanged, and the ZIP, `.txt` and schema URLs keep being served.
+
+These paths stay for at least 2 releases and 60 days, whichever is longer, and removal needs its own approval. Do not keep `dump-this@dump-this` and `dump-this@dumps` enabled at the same time.
+
 ## Claude Code
 
 **Recommended install, through the plugin.** The marketplace fetches the skill from the repository
