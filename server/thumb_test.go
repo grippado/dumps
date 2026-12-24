@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -398,6 +399,17 @@ done
 	b, _ := os.ReadFile(seen)
 	expect(t, string(b), "--proxy-bypass-list=<-loopback>", "url http://dump.invalid/\n", canary.URL+"/ 403", "/nao-existe 404", "dois.json 404")
 	expect(t, l.mustRun("thumb", "--missing", "--to", "local"), "nenhum dump sem miniatura")
+	meta := filepath.Join(l.local, "dumps-meta", "um.json")
+	mark := func(change func(map[string]any)) {
+		m := l.manifest(l.local, "um")
+		change(m)
+		b, _ := json.Marshal(m)
+		os.WriteFile(meta, b, 0o644)
+	}
+	mark(func(m map[string]any) { m["thumb_auto"], m["thumb_v"] = true, "abc123abc123" })
+	expect(t, l.mustRun("thumb", "--missing", "--to", "local"), "nenhum dump sem miniatura")
+	mark(func(m map[string]any) { delete(m, "thumb_v") })
+	expect(t, l.mustRun("thumb", "--missing", "--to", "local"), "miniatura aplicada: um")
 	for _, args := range [][]string{{"thumb"}, {"thumb", "um", "dois", "--image", img}, {"thumb", "--missing", "um"}, {"thumb", "../x"}, {"thumb", "um", "--image", "/nao/existe.jpg"}} {
 		if out, code := l.run(append(args, "--to", "local")...); code != 1 {
 			t.Errorf("%v: %d %s", args, code, out)

@@ -211,3 +211,50 @@ func TestHTTPSPublishOfOwnerGetsCoverThatARealOneReplaces(t *testing.T) {
 		t.Fatalf("a capa real não substituiu a gerada: %v", m)
 	}
 }
+
+func TestApplyThumbWithPartialAuthorTags(t *testing.T) {
+	_, root := newMCP(t)
+	raw := map[string]string{"index.html": `<!doctype html><html><head><meta property="og:url" content="https://example.com/a"><meta property="og:type" content="article"><title>x</title></head><body></body></html>`}
+	legacyDump(t, root, "abc", false, raw)
+	if code, out := applyThumb(t, root, "abc", testJPEG(t, 640, 400, 10)); code != 0 {
+		t.Fatalf("%d %s", code, out)
+	}
+	page := dumpHTML(t, root, "abc", "index.html")
+	if !strings.Contains(page, "/_/thumbs/abc.jpg?v=") || !strings.Contains(page, `content="summary_large_image"`) || strings.Count(page, "twitter:card") != 1 {
+		t.Fatalf("%s", page)
+	}
+	if err := unprepareDir(filepath.Join(root, "dumps", "abc"), testBase+"/abc/"); err != nil {
+		t.Fatal(err)
+	}
+	if got := dumpHTML(t, root, "abc", "index.html"); got != raw["index.html"] {
+		t.Errorf("unprepare deixou resto: %s", got)
+	}
+}
+
+func TestApplyThumbKeepsAuthorCardNextToGeneratedTags(t *testing.T) {
+	card := `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="Do autor"><meta name="twitter:description" content="Também do autor">`
+	_, root := newMCP(t)
+	legacyDump(t, root, "abc", false, map[string]string{"index.html": `<head>` + card + `</head>`})
+	if code, out := applyThumb(t, root, "abc", testJPEG(t, 640, 400, 10)); code != 0 {
+		t.Fatalf("%d %s", code, out)
+	}
+	page := dumpHTML(t, root, "abc", "index.html")
+	if !strings.Contains(page, card) || strings.Contains(page, "summary_large_image") || !strings.Contains(page, "/_/thumbs/abc.jpg?v=") {
+		t.Fatalf("%s", page)
+	}
+}
+
+func TestApplyThumbRestoresEarlierPagesWhenALaterOneFails(t *testing.T) {
+	_, root := newMCP(t)
+	legacyDump(t, root, "abc", false, map[string]string{"index.html": `<head></head>`, "sub/b.html": `<head></head>`})
+	before := dumpHTML(t, root, "abc", "index.html")
+	sub := filepath.Join(root, "dumps", "abc", "sub")
+	os.Chmod(sub, 0o555)
+	defer os.Chmod(sub, 0o755)
+	if code, _ := applyThumb(t, root, "abc", testJPEG(t, 640, 400, 10)); code != 4 {
+		t.Fatalf("%d", code)
+	}
+	if dumpHTML(t, root, "abc", "index.html") != before || exists(thumbPath(root, "abc")) || readManifest(t, root, "abc")["thumb"] != false {
+		t.Fatal("a falha na segunda página deixou resto")
+	}
+}

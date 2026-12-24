@@ -125,7 +125,7 @@ dumps dest list | add <name> ... | rm <name>
 | `list` | Lists the dumps by update date |
 | `archive`, `unarchive` | Takes a dump off the home without taking it offline, or puts it back |
 | `edit` | Changes the title on the home and in the listing. The bar inside the HTML changes only on the next publish |
-| `thumb` | Copies the content of a published dump, screenshots the copy on your machine and stores the result as its thumbnail, with no republish. `--image` uses your own 16:10 JPEG, `--missing` does every dump without a thumbnail. Content, dates, owner and home state do not change. Needs `apply-thumb` in the server binary. See [Thumbnails](local.md#thumbnails) |
+| `thumb` | Copies the content of a published dump, screenshots the copy on your machine and stores the result as its thumbnail, with no republish. `--image` uses your own 16:10 JPEG, `--missing` does every dump without a thumbnail or with only the generic cover. It also updates the link preview tags that dumps added to the pages. Content, dates, owner and home state do not change. Needs `apply-thumb` in the server binary. See [Thumbnails](local.md#thumbnails) |
 | `rm` | Deletes the content, manifest and thumbnail |
 | `regen` | Rebuilds home and listing from the manifests |
 | `pull` | Brings dumps that exist only on a remote destination into the local dumps, keeping id, title and archived state. See [Pull](#pull) |
@@ -387,7 +387,7 @@ The request is `multipart/form-data` with these parts, each at most once:
 
 - `fields`: JSON, unknown keys are refused. `title` (required), `kind` (`dir` or `file`, required), `source_name` (required), `id`, `title_explicit`, `authors` (up to 20 `{name, url}`, `url` optional and `http(s)`), `bar`, `footer`, `hidden`, `source` (`cli` or `agent`).
 - `content`: the `tar.gz`. It must have a regular `index.html` at the root. Only regular files and folders are accepted: symlinks, hardlinks, devices, fifos, absolute paths, `..`, and entries named `.DS_Store`, `.git` or starting with `._` are refused with `400`. Modes are normalised to `0644` and `0755`. For `kind` `file` the bundle must hold only `index.html`.
-- `thumb`: optional JPEG, up to 2 MiB. Without it, a dump that already has a thumbnail keeps it.
+- `thumb`: optional JPEG, up to 2 MiB. Without it, a dump that already has a thumbnail keeps it and a new one gets a generic cover.
 
 The server never takes `version`, `url`, `bytes`, `created`, `updated`, `machine` or `publisher` from the request (sending them is a `400`). It derives them, plus the id when `id` is absent (10 characters of `a-z2-7`), and merges `created`, `archived`, `title_locked` and `source` from the previous manifest the same way `dumps publish` does. With `--publish-only`, a dump with no previous manifest is archived whatever `hidden` says. The bar version is the hash of the bar file already installed. `machine` is `https`. `publisher` is the identity the login mode returned: the email of the Access token, `service:<common_name>` for a service token, or the Tailscale login. A request with no usable identity is refused with `403`.
 

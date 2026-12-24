@@ -1179,7 +1179,7 @@ publish_https() {
   if make_thumb "$work/content" "$work/thumb.jpg"; then
     thumb=true
   else
-    echo "aviso: miniatura não gerada, a home usa um placeholder" >&2
+    echo "aviso: miniatura não gerada" >&2
   fi
   jq -cn --arg id "$id" --arg title "$title" --argjson title_explicit "$title_flag" --arg kind "$kind" --arg source_name "$source_name" \
     --argjson authors "$authors_doc" --argjson bar "$bar" --argjson footer "$footer" --argjson hidden "$hidden" --arg source "$source_kind" \
@@ -1387,7 +1387,7 @@ thumb_dumps() {
   preflight
   require_dumpsd_capability apply-thumb
   if [[ "$missing" == "true" ]]; then
-    listed="$(fetch_manifests | jq -r '.[] | select(((.thumb // false) | not) or .thumb_auto == true) | .id')" || rc=$?
+    listed="$(fetch_manifests | jq -r '.[] | select(((.thumb // false) | not) or (.thumb_auto == true and .thumb_v == null)) | .id')" || rc=$?
     [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
     [[ $rc -eq 0 ]] || die 4 "não consegui ler os manifests"
     while IFS= read -r id; do

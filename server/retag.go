@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -91,11 +92,9 @@ func retagImage(data []byte, guest bool, im shareImage) []byte {
 	for _, t := range run {
 		first[t.key] = t
 	}
-	_, hasType := first["og:type"]
-	_, hasSite := first["og:site_name"]
-	_, hasLocale := first["og:locale"]
-	dumpsRun := strings.HasPrefix(first["og:url"].val, pyEsc(im.pageURL)) && first["og:url"].val != "" ||
-		hasType && hasSite && (hasLocale || guest)
+	site := first["og:site_name"].val
+	dumpsRun := guest || site != "" && site == pyEsc(hostOf(im.pageURL)) ||
+		strings.HasPrefix(first["og:url"].val, pyEsc(im.pageURL))
 
 	ownImage := strings.Contains(first["og:image"].val, pyEsc(im.path))
 	found := headMetas(data, view)
@@ -145,13 +144,18 @@ func retagImage(data []byte, guest bool, im shareImage) []byte {
 		}
 	}
 	card, hasCard := first["twitter:card"]
-	rewriteCard := hasCard && dumpsRun
+	signed := func(twitter, og string) bool {
+		t, ok := first[twitter]
+		o, has := first[og]
+		return ok && (!has || t.val == o.val)
+	}
+	rewriteCard := hasCard && dumpsRun && (guest || signed("twitter:title", "og:title") || signed("twitter:description", "og:description"))
 	if insertAt < 0 {
 		insertAt = anchor
 		if dumpsRun && len(run) > 0 {
 			insertAt = run[len(run)-1].at.to
 			for _, t := range run {
-				if injectedOGOrder[t.key] >= injectedOGOrder["twitter:card"] {
+				if injectedOGOrder[t.key] > injectedOGOrder["og:image:alt"] {
 					insertAt = t.at.from
 					break
 				}
@@ -176,8 +180,17 @@ func retagImage(data []byte, guest bool, im shareImage) []byte {
 	if rewriteCard {
 		edits = append(edits, edit{card.at, large})
 	} else if cards == 0 {
-		last := edits[len(edits)-1].at.to
-		edits = append(edits, edit{span{last, last}, large})
+		at := edits[len(edits)-1].at.to
+		if dumpsRun {
+			for _, t := range run {
+				if injectedOGOrder[t.key] > injectedOGOrder["twitter:card"] {
+					at = t.at.from
+					break
+				}
+				at = max(at, t.at.to)
+			}
+		}
+		edits = append(edits, edit{span{at, at}, large})
 	}
 	sort.SliceStable(edits, func(i, j int) bool { return edits[i].at.from < edits[j].at.from })
 	var out []byte
@@ -256,7 +269,9 @@ func retagDump(dir string, im shareImage) ([]rewritten, error) {
 		}
 	}
 	if err != nil {
-		restorePages(done)
+		if rerr := restorePages(done); rerr != nil {
+			return nil, fmt.Errorf("%w; e as páginas não voltaram: %v", err, rerr)
+		}
 		return nil, err
 	}
 	return done, nil
