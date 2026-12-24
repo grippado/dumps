@@ -154,9 +154,10 @@ Depois peça o artefato em palavras ("faz um dump disso como dashboard"). Para a
 `codex plugin marketplace upgrade dumps`.
 
 Para publicar uma atualização, edite o pacote em `agents/plugins/dump-this/skills/dump-this/`,
-incremente `version` em `agents/plugins/dump-this/plugin.json`, no frontmatter do `SKILL.md` e nas
-duas páginas do site (`site/index.html` e `site/skill/index.html`) e publique a mudança no
-repositório. O CI falha quando eles divergem.
+incremente `version` em `agents/plugins/dump-this/plugin.json`, no frontmatter do `SKILL.md` e na
+página do site `site/index.html` e publique a mudança no repositório. O CI falha quando eles
+divergem. A página do dump-this agora mora no repositório standalone, e `site/skill/index.html`
+só redireciona para lá.
 O Claude Code acompanha a origem Git porque o manifesto dele omite uma versão fixa. O ZIP é
 regenerado pelo workflow do Pages apenas para o claude.ai.
 
