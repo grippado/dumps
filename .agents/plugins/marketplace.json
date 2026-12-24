@@ -7,8 +7,9 @@
     {
       "name": "dump-this",
       "source": {
-        "source": "local",
-        "path": "./agents/plugins/dump-this"
+        "source": "url",
+        "url": "https://github.com/grippado/dump-this.git",
+        "ref": "v1.3.0"
       },
       "policy": {
         "installation": "AVAILABLE",
