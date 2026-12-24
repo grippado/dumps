@@ -21,13 +21,13 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 ui-sans-serif,s
 a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:1120px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-left))}
 nav.top{position:sticky;top:0;z-index:10;backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);background:color-mix(in srgb,var(--bg) 78%,transparent);border-bottom:1px solid var(--line)}
-nav.top .wrap{display:flex;align-items:center;gap:18px;height:60px}
+nav.top .wrap{display:flex;align-items:center;gap:18px;min-height:60px}
 .logo{display:flex;align-items:center;gap:9px;color:var(--fg);font-weight:800;font-size:19px;letter-spacing:-.02em}
 .logo svg{width:24px;height:24px;color:var(--acc)}
 .logo:hover{text-decoration:none}
-nav.top .links{display:flex;gap:18px;margin-left:auto;font-size:14px}
+nav.top .links{display:flex;flex-wrap:wrap;justify-content:flex-end;min-width:0;gap:18px;margin-left:auto;font-size:14px}
 nav.top .links a{color:var(--mut)}nav.top .links a:hover{color:var(--fg);text-decoration:none}
-.lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--card)}
+.lang{flex:none;display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--card)}
 .lang button{font:inherit;font-size:12px;font-weight:600;border:0;background:transparent;color:var(--mut);padding:4px 10px;border-radius:999px;cursor:pointer}
 .lang button[aria-pressed="true"]{background:var(--soft);color:var(--acc)}
 @media (max-width:900px){nav.top .links{gap:12px;font-size:13px}}
@@ -99,6 +99,7 @@ footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mut);fon
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}
 .more{font-weight:600;font-size:14px}
 .live>*,.oss>*,.grid>*,.projects>*,.steps>li{min-width:0}
+h1,h2,h3,p,li{overflow-wrap:break-word}h1{overflow-wrap:anywhere}
 pre{max-width:100%}.term{max-width:min(720px,100%)}
 .flux{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:14px;color:var(--mut)}
 .flux a{font-weight:600}
