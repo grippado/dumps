@@ -722,8 +722,13 @@ serve_local() {
   exec "$ROOT/bin/dumpsd" serve --listen "$LISTEN" --admin-listen "$ADMIN_LISTEN" --base-url "$BASE_URL" --origin "$admin_origin" --root "$ROOT" --auth none --static ${extra[@]+"${extra[@]}"}
 }
 
+DUMP_THIS_REPO="${DUMPS_DUMP_THIS_REPO:-https://github.com/grippado/dump-this.git}"
+DUMP_THIS_TAG="${DUMPS_DUMP_THIS_TAG:-v1.3.0}"
+DUMP_THIS_SHA="${DUMPS_DUMP_THIS_SHA:-2576c4afd7066c29a742b04780907bed13faae9e}"
+
 link_into() {
   local src="$1" dest="$2"
+  [[ -e "$src" ]] || die 1 "a origem não existe, não vou criar um symlink pendente: $src"
   mkdir -p "$(dirname "$dest")"
   if [[ -e "$dest" && ! -L "$dest" ]]; then
     die 1 "já existe e não é symlink, não vou sobrescrever: $dest"
@@ -732,22 +737,60 @@ link_into() {
   echo "  $dest -> $src"
 }
 
+fetch_dump_this() {
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/dumps/dump-this/$DUMP_THIS_SHA" tmp sha
+  if [[ -f "$cache/.verified" && -d "$cache/skills/dump-this" && -f "$cache/commands/dump-this.md" ]]; then
+    printf '%s\n' "$cache"
+    return 0
+  fi
+  command -v git >/dev/null || die 4 "preciso do git para baixar a skill dump-this ($DUMP_THIS_REPO)"
+  mkdir -p "$(dirname "$cache")"
+  tmp="$(mktemp -d "$(dirname "$cache")/.fetch.XXXXXX")"
+  if ! git clone -q --depth 1 --branch "$DUMP_THIS_TAG" "$DUMP_THIS_REPO" "$tmp" >/dev/null 2>&1; then
+    rm -rf "$tmp"
+    die 4 "não consegui baixar $DUMP_THIS_TAG de $DUMP_THIS_REPO"
+  fi
+  sha="$(git -C "$tmp" rev-parse HEAD)"
+  if [[ "$sha" != "$DUMP_THIS_SHA" ]]; then
+    rm -rf "$tmp"
+    die 4 "o commit baixado ($sha) não é o esperado ($DUMP_THIS_SHA); nada foi instalado"
+  fi
+  if [[ ! -d "$tmp/skills/dump-this" || ! -f "$tmp/commands/dump-this.md" ]]; then
+    rm -rf "$tmp"
+    die 4 "o repositório baixado não tem skills/dump-this nem commands/dump-this.md"
+  fi
+  rm -rf "$tmp/.git"
+  : > "$tmp/.verified"
+  rm -rf "$cache"
+  mv "$tmp" "$cache"
+  printf '%s\n' "$cache"
+}
+
 install_agent() {
-  local which="${1:-all}"
+  local which="${1:-all}" skill command_file base
   [[ $# -le 1 ]] || die 1 "uso: dumps install-agent [claude|codex|all]"
   case "$which" in
     claude|codex|all) ;;
     *) die 1 "uso: dumps install-agent [claude|codex|all]" ;;
   esac
+  if [[ -d "$REPO_ROOT/agents/skills/dump-this" && -f "$REPO_ROOT/agents/commands/dump-this.md" ]]; then
+    skill="$REPO_ROOT/agents/skills/dump-this"
+    command_file="$REPO_ROOT/agents/commands/dump-this.md"
+  else
+    echo "aviso: a skill não está neste checkout; baixando $DUMP_THIS_TAG de $DUMP_THIS_REPO" >&2
+    base="$(fetch_dump_this)"
+    skill="$base/skills/dump-this"
+    command_file="$base/commands/dump-this.md"
+  fi
   if [[ "$which" == claude || "$which" == all ]]; then
     echo "Claude Code:"
-    link_into "$REPO_ROOT/agents/skills/dump-this" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/dump-this"
-    link_into "$REPO_ROOT/agents/commands/dump-this.md" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/commands/dump-this.md"
+    link_into "$skill" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/dump-this"
+    link_into "$command_file" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/commands/dump-this.md"
   fi
   if [[ "$which" == codex || "$which" == all ]]; then
     echo "Codex:"
-    link_into "$REPO_ROOT/agents/skills/dump-this" "${CODEX_HOME:-$HOME/.codex}/skills/dump-this"
-    link_into "$REPO_ROOT/agents/commands/dump-this.md" "${CODEX_HOME:-$HOME/.codex}/prompts/dump-this.md"
+    link_into "$skill" "${CODEX_HOME:-$HOME/.codex}/skills/dump-this"
+    link_into "$command_file" "${CODEX_HOME:-$HOME/.codex}/prompts/dump-this.md"
   fi
   command -v dumps >/dev/null || echo "aviso: 'dumps' não está no PATH; o agente chama 'dumps'. Ex.: ln -s $REPO_ROOT/cli/dumps ~/.local/bin/dumps"
 }

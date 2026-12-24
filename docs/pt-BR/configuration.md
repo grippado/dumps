@@ -135,7 +135,7 @@ dumps dest list | add <nome> ... | rm <nome>
 | `config` | Mostra a configuração efetiva: arquivo de config, host, raiz, URLs, serviço, alvo, auth, listeners, origem do admin, site, caminhos bloqueados, autores, máquina e GA |
 | `verify` | Confere uma instância no ar e sai com código diferente de zero se alguma checagem falhar. Veja [Verificar uma instância](#verificar-uma-instância) |
 | `dest` | Registra destinos de publicação com nome. Veja [Destinos](#destinos) |
-| `install-agent` | Cria os symlinks da skill `dump-this` e do comando `/dump-this` para Claude Code, Codex ou os dois (padrão `all`). Veja [agent.md](agent.md) |
+| `install-agent` | Cria os symlinks da skill `dump-this` e do comando `/dump-this` para Claude Code, Codex ou os dois (padrão `all`). Veja [agent.md](agent.md) Quando o checkout não tem a pasta `agents/`, baixa o tag fixado do `dump-this` em `grippado/dump-this`, confere o commit contra o SHA fixado (saída 4 se diferir, nada é linkado) e guarda a cópia verificada em `~/.cache/dumps/dump-this/<sha>`. Recusa criar symlink pendente. |
 
 Notas sobre o `publish`:
 
