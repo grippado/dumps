@@ -9,6 +9,7 @@ check() { if [ "$2" = "0" ]; then echo "ok   $1"; ok=$((ok+1)); else echo "FAIL 
 grep -q "http-equiv=\"refresh\" content=\"0; url=$new\"" "$page" && grep -q "rel=\"canonical\" href=\"$new\"" "$page"; check "old skill page redirects to the standalone site and declares it canonical" "$?"
 [ "$(grep -rl 'http-equiv="refresh"' "$root/site" | wc -l | tr -d ' ')" = "1" ]; check "only the old skill page redirects" "$?"
 grep -q 'location.replace' "$page"; check "redirect does not depend on script" "$((1 - $? ))"
+grep -q "href=\"${new}#install\"" "$page"; check "redirect page links the new install section" "$?"
 grep -q 'claude plugin install dump-this@dumps' "$page" && grep -q 'codex plugin marketplace add grippado/dumps' "$page"; check "legacy install commands stay readable on the redirect page" "$?"
 grep -q 'href="../dump-this.zip"' "$page" && grep -q 'href="../dump-this-chatgpt.txt"' "$page" && grep -q 'href="../style-packs/schema/v1.json"' "$page"; check "redirect page links the legacy downloads" "$?"
 grep -q 'site/dump-this.zip' "$root/.github/workflows/pages.yml" && grep -q 'site/dump-this-chatgpt.txt' "$root/.github/workflows/pages.yml" && grep -q 'style-packs/schema/v1.json' "$root/.github/workflows/pages.yml" && grep -q 'style-packs/pack.json' "$root/.github/workflows/pages.yml"; check "legacy ZIP, txt, pack and schema URLs are still built" "$?"
