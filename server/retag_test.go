@@ -258,3 +258,69 @@ func TestApplyThumbRestoresEarlierPagesWhenALaterOneFails(t *testing.T) {
 		t.Fatal("a falha na segunda página deixou resto")
 	}
 }
+
+func TestShareTagsForEveryPartialAuthorHead(t *testing.T) {
+	tags := []string{
+		`<meta property="og:url" content="https://example.com/a">`,
+		`<meta property="og:site_name" content="Do Autor">`,
+		`<meta property="og:type" content="article">`,
+		`<meta property="og:locale" content="en_US">`,
+	}
+	for set := range 1 << len(tags) {
+		head := ""
+		for i, tag := range tags {
+			if set&(1<<i) != 0 {
+				head += tag
+			}
+		}
+		body := `<!doctype html><html><head>` + head + `<title>x</title></head><body></body></html>`
+		for _, via := range []string{"apply", "publish"} {
+			var root, id string
+			if via == "apply" {
+				_, root = newMCP(t)
+				id = "abc"
+				legacyDump(t, root, id, false, map[string]string{"index.html": body})
+				if code, out := applyThumb(t, root, id, testJPEG(t, 640, 400, 10)); code != 0 {
+					t.Fatalf("%d %s", code, out)
+				}
+			} else {
+				var s *server
+				s, root = newPubServer(t)
+				id = "fixed1"
+				if w := publishOnce(t, s, basicFields(id), guestBundle(t, body), nil); w.Code != 200 {
+					t.Fatalf("%d %s", w.Code, w.Body.String())
+				}
+			}
+			page := dumpHTML(t, root, id, "index.html")
+			if strings.Count(page, `property="og:image" content`) != 1 || strings.Count(page, "twitter:card") != 1 || !strings.Contains(page, `content="summary_large_image"`) {
+				t.Errorf("%04b %s: %s", set, via, page)
+				continue
+			}
+			if err := unprepareDir(filepath.Join(root, "dumps", id), testBase+"/"+id+"/"); err != nil {
+				t.Fatal(err)
+			}
+			if got := dumpHTML(t, root, id, "index.html"); got != body {
+				t.Errorf("%04b %s: unprepare: %s", set, via, got)
+			}
+		}
+	}
+}
+
+func TestRepublishNeverRedrawsARealCoverMarkedAsGeneric(t *testing.T) {
+	s, root := newPubServer(t)
+	if w := publishOnce(t, s, basicFields("fixed1"), basicBundle(t), nil); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	real := testJPEG(t, 640, 400, 10)
+	os.WriteFile(thumbPath(root, "fixed1"), real, 0o644)
+	m := readManifest(t, root, "fixed1")
+	m["thumb_v"] = "abc123abc123"
+	b, _ := json.Marshal(m)
+	os.WriteFile(filepath.Join(root, "dumps-meta", "fixed1.json"), b, 0o644)
+	if w := publishOnce(t, s, basicFields("fixed1"), basicBundle(t), nil); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	if got := readManifest(t, root, "fixed1"); got["thumb_auto"] != nil || !bytes.Equal(real, storedThumb(t, root, "fixed1")) {
+		t.Fatalf("a capa real virou genérica: %v", got)
+	}
+}

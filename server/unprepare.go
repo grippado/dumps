@@ -162,7 +162,7 @@ func ogRunSpan(data, view []byte, pageURL string) (span, bool) {
 	_, hasSite := run["og:site_name"]
 	_, hasLocale := run["og:locale"]
 	_, hasImage := run["og:image"]
-	if !hasURL && !(hasType && hasSite && hasLocale) && !(hasSite && hasImage) {
+	if !hasURL && !(hasType && hasSite && hasLocale) && !hasImage {
 		return span{}, false
 	}
 	return span{at, pos}, true

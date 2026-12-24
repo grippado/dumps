@@ -605,7 +605,7 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 	kept := !hasThumb && thumbStored(s.root, id, prev)
 	auto := false
 	if !hasThumb {
-		prevAuto := kept && prev["thumb_auto"] == true
+		prevAuto := kept && prev["thumb_auto"] == true && prev["thumb_v"] == nil
 		if !kept || prevAuto {
 			page, err := os.ReadFile(filepath.Join(up, "content", "index.html"))
 			if err != nil && !errors.Is(err, os.ErrNotExist) {

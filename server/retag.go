@@ -92,9 +92,16 @@ func retagImage(data []byte, guest bool, im shareImage) []byte {
 	for _, t := range run {
 		first[t.key] = t
 	}
+	mirrors := func(twitter, og string) bool {
+		t, ok := first[twitter]
+		o, has := first[og]
+		return ok && has && t.val == o.val
+	}
 	site := first["og:site_name"].val
 	dumpsRun := guest || site != "" && site == pyEsc(hostOf(im.pageURL)) ||
-		strings.HasPrefix(first["og:url"].val, pyEsc(im.pageURL))
+		strings.HasPrefix(first["og:url"].val, pyEsc(im.pageURL)) ||
+		first["og:type"].val == "website" && first["og:locale"].val == "pt_BR" ||
+		mirrors("twitter:title", "og:title") || mirrors("twitter:description", "og:description")
 
 	ownImage := strings.Contains(first["og:image"].val, pyEsc(im.path))
 	found := headMetas(data, view)

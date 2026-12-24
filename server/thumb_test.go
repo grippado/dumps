@@ -408,7 +408,16 @@ done
 	}
 	mark(func(m map[string]any) { m["thumb_auto"], m["thumb_v"] = true, "abc123abc123" })
 	expect(t, l.mustRun("thumb", "--missing", "--to", "local"), "nenhum dump sem miniatura")
-	mark(func(m map[string]any) { delete(m, "thumb_v") })
+	tools2 := filepath.Join(l.home, "nochrome")
+	mark(func(m map[string]any) { m["thumb_auto"], m["thumb_v"] = true, "abc123abc123" })
+	l.env = append(l.env, "DUMPS_CHROME="+tools2)
+	os.WriteFile(tools2, []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	expect(t, l.mustRun("publish", l.source("um.html", "<title>um</title>mais um"), "--id", "um", "--to", "local"), "a anterior foi mantida")
+	if m := l.manifest(l.local, "um"); m["thumb_auto"] != nil {
+		t.Fatalf("a capa real voltou a ser genérica: %v", m)
+	}
+	l.env = append(l.env, "DUMPS_CHROME="+filepath.Join(tools, "chrome"))
+	mark(func(m map[string]any) { m["thumb_auto"] = true; delete(m, "thumb_v") })
 	expect(t, l.mustRun("thumb", "--missing", "--to", "local"), "miniatura aplicada: um")
 	for _, args := range [][]string{{"thumb"}, {"thumb", "um", "dois", "--image", img}, {"thumb", "--missing", "um"}, {"thumb", "../x"}, {"thumb", "um", "--image", "/nao/existe.jpg"}} {
 		if out, code := l.run(append(args, "--to", "local")...); code != 1 {

@@ -1067,7 +1067,7 @@ publish() {
     new_thumb=true
   elif [[ -n "$previous" && "$(jq -r '.thumb // false' <<<"$previous" 2>/dev/null)" == "true" ]] && remote "[ -f 'dumps/_/thumbs/$id.jpg' ]"; then
     thumb=true
-    thumb_auto="$(jq -r 'if .thumb_auto == true then "true" else "false" end' <<<"$previous" 2>/dev/null)"
+    thumb_auto="$(jq -r 'if .thumb_auto == true and .thumb_v == null then "true" else "false" end' <<<"$previous" 2>/dev/null)"
     echo "aviso: miniatura não gerada, a anterior foi mantida" >&2
   else
     echo "aviso: miniatura não gerada, a home usa um placeholder" >&2
