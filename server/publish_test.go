@@ -208,7 +208,8 @@ func TestPublishParityWithPrepareAndActivate(t *testing.T) {
 	s, rootA := newPubServer(t)
 	f := basicFields("fixed1")
 	f["authors"] = []map[string]string{{"name": "Ada Lovelace", "url": "https://example.com/ada"}, {"name": "Bob"}}
-	w := publishOnce(t, s, f, basicBundle(t), nil)
+	cover := testJPEG(t, 640, 400, 10)
+	w := publishOnce(t, s, f, basicBundle(t), cover)
 	if w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
@@ -227,9 +228,10 @@ func TestPublishParityWithPrepareAndActivate(t *testing.T) {
 	manifestPath := filepath.Join(rootB, "dumps-meta", ".fixed1.json.tmp")
 	os.WriteFile(manifestPath, []byte(`{"v":1,"id":"fixed1","title":"Hello","kind":"dir","entry":"index.html","source_name":"site","bytes":0,
 "created":"2026-12-09T10:00:00-0300","updated":"2026-12-09T10:00:00-0300","url":"https://dumps.example.com/fixed1/","machine":"https",
-"bar":true,"footer":true,"authors":[{"name":"Ada Lovelace","url":"https://example.com/ada"},{"name":"Bob"}],"thumb":false,"archived":false,"title_locked":true,"source":"cli"}`), 0o644)
+"bar":true,"footer":true,"authors":[{"name":"Ada Lovelace","url":"https://example.com/ada"},{"name":"Bob"}],"thumb":true,"archived":false,"title_locked":true,"source":"cli"}`), 0o644)
 	spec := prepareSpec{Title: "Hello", URL: "https://dumps.example.com/fixed1/", Version: version,
-		Authors: `[{"name": "Ada Lovelace", "url": "https://example.com/ada"}, {"name": "Bob"}]`, Bar: true, Footer: true, OGImage: "", OGAuthor: "Ada Lovelace, Bob"}
+		Authors: `[{"name": "Ada Lovelace", "url": "https://example.com/ada"}, {"name": "Bob"}]`, Bar: true, Footer: true, OGImage: testBase + "/_/thumbs/fixed1.jpg?v=20261209100000", OGAuthor: "Ada Lovelace, Bob"}
+	os.WriteFile(st+".thumb.tmp", cover, 0o644)
 	if err := prepare(st, manifestPath, spec); err != nil {
 		t.Fatal(err)
 	}

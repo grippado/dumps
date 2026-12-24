@@ -101,26 +101,47 @@ func TestMCPPublishesThumbnail(t *testing.T) {
 	}
 }
 
-func TestMCPWithoutThumbnailStillWorks(t *testing.T) {
+func TestMCPWithoutThumbnailGetsAGeneratedCover(t *testing.T) {
 	s, root := newMCP(t)
 	for _, empty := range []string{"", " \n"} {
 		id := mcpPublished(t, s, map[string]any{"title": "vazio", "html": "<p>oi</p>", "thumbnail_jpeg_base64": empty})
-		if m := readManifest(t, root, id); m["thumb"] != false {
-			t.Errorf("%q: %v", empty, m["thumb"])
+		if m := readManifest(t, root, id); m["thumb"] != true || m["thumb_auto"] != true {
+			t.Errorf("%q: %v", empty, m)
 		}
 	}
 	for name, html := range map[string]string{
-		"simples":         "<p>oi</p>",
-		"nome no texto":   "<p>dumps-thumbnail</p>",
-		"meta comentada":  `<head><!-- <meta name="dumps-thumbnail" content="x"> --></head>`,
-		"meta no corpo":   `<head></head><body><meta name="dumps-thumbnail" content="x"></body>`,
-		"meta no script":  `<head><script>'<meta name="dumps-thumbnail" content="x">'</script></head>`,
-		"og image propia": `<head><meta property="og:image" content="https://example.com/x.jpg"></head>`,
+		"simples":        "<p>oi</p>",
+		"nome no texto":  "<p>dumps-thumbnail</p>",
+		"meta comentada": `<head><!-- <meta name="dumps-thumbnail" content="x"> --></head>`,
+		"meta no corpo":  `<head></head><body><meta name="dumps-thumbnail" content="x"></body>`,
+		"meta no script": `<head><script>'<meta name="dumps-thumbnail" content="x">'</script></head>`,
 	} {
 		id := mcpPublished(t, s, map[string]any{"title": name, "html": html})
-		if m := readManifest(t, root, id); m["thumb"] != false || exists(thumbPath(root, id)) {
-			t.Errorf("%s: %v", name, m["thumb"])
+		want, err := coverJPEG(id)
+		if err != nil {
+			t.Fatal(err)
 		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(want))
+		if err != nil || cfg.Width != 640 || cfg.Height != 400 || len(want) > 40<<10 {
+			t.Fatalf("%v %+v %d", err, cfg, len(want))
+		}
+		if m := readManifest(t, root, id); m["thumb_auto"] != true || !bytes.Equal(want, storedThumb(t, root, id)) {
+			t.Errorf("%s: %v", name, m)
+		}
+		if page := guestPage(t, root, id, guestFile); !strings.Contains(page, `<meta property="og:image" content="`+testBase+`/_/thumbs/`+id+`.jpg?v=`) ||
+			!strings.Contains(page, `<meta name="twitter:card" content="summary_large_image">`) || !strings.HasSuffix(page, html) {
+			t.Errorf("%s: %s", name, page)
+		}
+	}
+	own := `<head><meta property="og:image" content="https://example.com/x.jpg"></head>`
+	id := mcpPublished(t, s, map[string]any{"title": "autoral", "html": own})
+	if m := readManifest(t, root, id); m["thumb"] != false || exists(thumbPath(root, id)) || strings.Contains(guestPage(t, root, id, guestFile), "/_/thumbs/") {
+		t.Errorf("capa gerada passou por cima da autoral: %v", m)
+	}
+	mcpPublished(t, s, map[string]any{"title": "autoral", "html": "<p>sem</p>", "id": "virou"})
+	mcpPublished(t, s, map[string]any{"title": "autoral", "html": own, "id": "virou"})
+	if m := readManifest(t, root, "virou"); m["thumb"] != false || m["thumb_auto"] != nil || strings.Contains(guestPage(t, root, "virou", guestFile), "/_/thumbs/") {
+		t.Errorf("capa gerada sobreviveu à autoral: %v", m)
 	}
 }
 
@@ -202,7 +223,7 @@ func TestRepublishWithoutThumbnailKeepsIt(t *testing.T) {
 	}
 	os.Remove(thumbPath(root, "abc"))
 	mcpPublished(t, s, map[string]any{"title": "quatro", "html": "<p>quatro</p>", "id": "abc"})
-	if m := readManifest(t, root, "abc"); m["thumb"] != false || strings.Contains(guestPage(t, root, "abc", guestFile), "og:image") {
+	if m := readManifest(t, root, "abc"); m["thumb_auto"] != true || !exists(thumbPath(root, "abc")) {
 		t.Fatal("o manifest promete uma miniatura que não existe")
 	}
 }
@@ -265,8 +286,8 @@ func TestApplyThumbOnlyTouchesImageAndManifest(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(root, "dumps", "index.html"))
 		return string(b)
 	}
-	if strings.Contains(home(), "/_/thumbs/abc.jpg") {
-		t.Fatal("controle: a home já tinha miniatura")
+	if beforeM["thumb_auto"] != true {
+		t.Fatal("controle: sem capa gerada")
 	}
 	if code, out := applyThumb(t, root, "abc", testJPEG(t, 640, 400, 10)); code != 0 {
 		t.Fatalf("%d %s", code, out)
@@ -277,13 +298,15 @@ func TestApplyThumbOnlyTouchesImageAndManifest(t *testing.T) {
 		t.Fatalf("%v %s", m, home())
 	}
 	delete(m, "thumb_v")
-	m["thumb"] = false
+	delete(beforeM, "thumb_auto")
+	delete(m, "bytes")
+	delete(beforeM, "bytes")
 	if !reflect.DeepEqual(beforeM, m) {
 		t.Fatalf("o manifest mudou além da miniatura:\n%v\n%v", beforeM, m)
 	}
 	after := readTree(t, root)
 	for p, v := range before {
-		if after[p] != v && p != "dumps-meta/abc.json" && p != "dumps/index.html" && p != "admin/index.html" {
+		if after[p] != v && p != "dumps-meta/abc.json" && p != "dumps/index.html" && p != "admin/index.html" && p != "dumps/_/thumbs/abc.jpg" && p != "dumps/abc/"+guestFile {
 			t.Errorf("%s mudou", p)
 		}
 	}

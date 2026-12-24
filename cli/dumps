@@ -237,7 +237,7 @@ Uso:
   dumps edit <id> --title <texto>
   dumps thumb <id>...                fotografa o conteúdo que está no servidor e grava como miniatura, sem republicar
   dumps thumb <id> --image <arquivo.jpg>   usa um JPEG 16:10 seu
-  dumps thumb --missing              faz o mesmo em todos os dumps sem miniatura
+  dumps thumb --missing              faz o mesmo em todos os dumps sem miniatura ou com capa genérica
   dumps rm <id>
   dumps regen                        regenera home e listagem a partir dos manifests
   dumps pull <id>... --from <destino> [--dry] [--force]   traz do destino remoto para o dumps local (pula o que já existe; --force substitui)
@@ -258,8 +258,8 @@ do ambiente. DUMPS_BLOCKED_PATHS do ambiente e da config padrão continuam valen
 
 archive tira o dump da home pública sem tirar do ar; unarchive devolve.
 --hidden publica já arquivado: o link funciona, mas o dump não entra na home.
-thumb só grava a imagem e o manifest: conteúdo, datas, dono e estado na home ficam iguais, e o Open Graph da página
-só passa a usar a imagem no próximo publish.
+thumb grava a imagem, o manifest e as tags de prévia que o dumps pôs na página: conteúdo, tags autorais, datas,
+dono e estado na home ficam iguais.
 edit troca o título na home e na listagem; a barra do HTML só muda no próximo publish.
 Home e listagem são montadas no servidor pelo dumpsd, o único escritor.
 pull é uma importação pontual, só do remoto para o local: lê o destino --from por ssh (o transporte https não lê),
@@ -1061,12 +1061,13 @@ publish() {
     cp "$real" "$work/content/index.html"
   fi
   bytes="$(total_bytes "$work/content")"
-  local thumb=false new_thumb=false
+  local thumb=false new_thumb=false thumb_auto=false
   if make_thumb "$work/content" "$work/thumb.jpg"; then
     thumb=true
     new_thumb=true
   elif [[ -n "$previous" && "$(jq -r '.thumb // false' <<<"$previous" 2>/dev/null)" == "true" ]] && remote "[ -f 'dumps/_/thumbs/$id.jpg' ]"; then
     thumb=true
+    thumb_auto="$(jq -r 'if .thumb_auto == true then "true" else "false" end' <<<"$previous" 2>/dev/null)"
     echo "aviso: miniatura não gerada, a anterior foi mantida" >&2
   else
     echo "aviso: miniatura não gerada, a home usa um placeholder" >&2
@@ -1086,8 +1087,8 @@ publish() {
   jq -n \
     --arg id "$id" --arg title "$title" --arg kind "$kind" --arg source_name "$source_name" \
     --argjson bytes "$bytes" --arg created "$created" --arg updated "$now" \
-    --arg url "$BASE_URL/$id/" --arg machine "$(machine_name)" --argjson bar "$bar" --argjson footer "$footer" --argjson authors "$authors_doc" --argjson thumb "$thumb" --argjson archived "$archived" --argjson title_locked "$title_locked" --arg source "$source_kind" \
-    '{v:1, id:$id, title:$title, kind:$kind, entry:"index.html", source_name:$source_name, bytes:$bytes, created:$created, updated:$updated, url:$url, machine:$machine, bar:$bar, footer:$footer, authors:$authors, thumb:$thumb, archived:$archived, title_locked:$title_locked, source:$source}' \
+    --arg url "$BASE_URL/$id/" --arg machine "$(machine_name)" --argjson bar "$bar" --argjson footer "$footer" --argjson authors "$authors_doc" --argjson thumb "$thumb" --argjson thumb_auto "${thumb_auto:-false}" --argjson archived "$archived" --argjson title_locked "$title_locked" --arg source "$source_kind" \
+    '{v:1, id:$id, title:$title, kind:$kind, entry:"index.html", source_name:$source_name, bytes:$bytes, created:$created, updated:$updated, url:$url, machine:$machine, bar:$bar, footer:$footer, authors:$authors, thumb:$thumb, archived:$archived, title_locked:$title_locked, source:$source} + (if $thumb_auto then {thumb_auto:true} else {} end)' \
     >"$work/manifest.json"
 
   push "$work/manifest.json" "dumps-meta/.$id.json.tmp"
@@ -1386,7 +1387,7 @@ thumb_dumps() {
   preflight
   require_dumpsd_capability apply-thumb
   if [[ "$missing" == "true" ]]; then
-    listed="$(fetch_manifests | jq -r '.[] | select((.thumb // false) | not) | .id')" || rc=$?
+    listed="$(fetch_manifests | jq -r '.[] | select(((.thumb // false) | not) or .thumb_auto == true) | .id')" || rc=$?
     [[ $rc -ne 255 ]] || die 3 "conexão com o servidor caiu ($HOST)"
     [[ $rc -eq 0 ]] || die 4 "não consegui ler os manifests"
     while IFS= read -r id; do

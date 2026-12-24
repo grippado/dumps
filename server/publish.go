@@ -603,6 +603,28 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 	ogImage := ""
 	thumbFile := filepath.Join(up, "thumb.jpg")
 	kept := !hasThumb && thumbStored(s.root, id, prev)
+	auto := false
+	if !hasThumb {
+		prevAuto := kept && prev["thumb_auto"] == true
+		if !kept || prevAuto {
+			page, err := os.ReadFile(filepath.Join(up, "content", "index.html"))
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", "", 0, err
+			}
+			if declaresOGImage(page) {
+				kept = false
+			} else {
+				cover, err := coverJPEG(id)
+				if err != nil {
+					return "", "", 0, err
+				}
+				if err := os.WriteFile(thumbFile, cover, 0o600); err != nil {
+					return "", "", 0, err
+				}
+				hasThumb, kept, auto = true, false, true
+			}
+		}
+	}
 	if kept {
 		thumbFile = thumbPath(s.root, id)
 	}
@@ -615,6 +637,9 @@ func (s *server) commitPublish(up string, f *publishFields, hasThumb bool, who p
 		"bytes": 0, "created": created, "updated": stamp, "url": pageURL, "machine": s.publish.machine,
 		"bar": barOn, "footer": footer, "authors": items, "thumb": hasThumb || kept, "archived": archived,
 		"title_locked": titleLocked, "source": source, "publisher": publisher,
+	}
+	if auto {
+		m["thumb_auto"] = true
 	}
 	if owned {
 		if o := ownerForPublish(prev, publisher); o != "" {

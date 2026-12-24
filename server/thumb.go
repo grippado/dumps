@@ -123,6 +123,10 @@ func (s *server) setThumb(id string, img []byte) error {
 	if !exists(filepath.Join(s.root, "dumps-meta", id+".json")) {
 		return apiError{http.StatusNotFound, "dump não existe: " + id}
 	}
+	m, err := readManifestStrict(s.root, id)
+	if err != nil {
+		return err
+	}
 	path := thumbPath(s.root, id)
 	old, err := os.ReadFile(path)
 	had := err == nil
@@ -132,20 +136,47 @@ func (s *server) setThumb(id string, img []byte) error {
 	if err := writeAtomic(path, img); err != nil {
 		return err
 	}
+	restoreImage := func() error {
+		if had {
+			return writeAtomic(path, old)
+		}
+		return os.Remove(path)
+	}
 	sum := sha256.Sum256(img)
-	err = s.setFieldLocked(id, func(m manifest) {
-		m["thumb"] = true
-		m["thumb_v"] = hex.EncodeToString(sum[:6])
+	ver := hex.EncodeToString(sum[:6])
+	base := strings.TrimRight(s.baseURL, "/")
+	title, _ := m["title"].(string)
+	w, h := thumbSize(path)
+	dir := filepath.Join(s.root, "dumps", id)
+	pages, err := retagDump(dir, shareImage{
+		pageURL:  base + "/" + id + "/",
+		imageURL: base + "/_/thumbs/" + id + ".jpg?v=" + ver,
+		path:     "/_/thumbs/" + id + ".jpg",
+		title:    title,
+		width:    w,
+		height:   h,
 	})
+	if err == nil {
+		var total int64
+		if len(pages) > 0 {
+			total, err = totalBytes(dir)
+		}
+		if err == nil {
+			err = s.setFieldLocked(id, func(m manifest) {
+				m["thumb"] = true
+				m["thumb_v"] = ver
+				delete(m, "thumb_auto")
+				if len(pages) > 0 {
+					m["bytes"] = total
+				}
+			})
+		}
+	}
 	if err == nil {
 		return nil
 	}
-	undo := os.Remove
-	if had {
-		undo = func(p string) error { return writeAtomic(p, old) }
-	}
-	if uerr := undo(path); uerr != nil {
-		return fmt.Errorf("%w; e a miniatura anterior não voltou: %v", err, uerr)
+	if uerr := errors.Join(restorePages(pages), restoreImage()); uerr != nil {
+		return fmt.Errorf("%w; e o estado anterior não voltou: %v", err, uerr)
 	}
 	return err
 }
