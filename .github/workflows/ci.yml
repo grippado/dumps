@@ -33,6 +33,8 @@ jobs:
           grep -qF "claude.ai · v$v<" site/index.html
           grep -qF "<span>Version $v</span>" site/skill/index.html
           grep -qF "<span class=\"mono\">v$v</span>" site/skill/index.html
+      - name: dump-this mirror matches the pinned tag
+        run: bash scripts/check-dump-this-mirror.sh
       - name: test
         run: make test
       - name: standalone move notice and prepared redirect stay consistent
