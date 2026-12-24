@@ -35,6 +35,8 @@ jobs:
           grep -qF "<span class=\"mono\">v$v</span>" site/skill/index.html
       - name: test
         run: make test
+      - name: standalone move notice and prepared redirect stay consistent
+        run: bash scripts/check-standalone-notice.sh
       - name: cross-build
         run: |
           cd server

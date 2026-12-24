@@ -84,6 +84,32 @@ de estilo. Cada pacote mantém os quatro níveis e declara os formatos de conte�
 [prévia Caderno de campo](https://grippado.github.io/dumps/style-packs/) aplica um pacote de landing
 page nos quatro níveis. Veja o [formato e o validador](style-packs.md) para criar uma contribuição.
 
+## O dump-this tem repositório próprio
+
+A skill `dump-this` agora é mantida como projeto independente em
+[grippado/dump-this](https://github.com/grippado/dump-this), com site próprio em
+<https://grippado.github.io/dump-this/>. Ela funciona sem servidor dumps, sem conta e sem telemetria. Instale
+por lá:
+
+```bash
+claude plugin marketplace add grippado/dump-this
+claude plugin install dump-this@dump-this
+```
+
+```bash
+codex plugin marketplace add grippado/dump-this
+codex plugin add dump-this@dump-this
+```
+
+O que continua igual:
+
+- `dump-this@dumps` continua funcionando. Ele fica fixado em uma tag do repositório standalone, então as instalações existentes atualizam como antes.
+- `dumps install-agent` continua funcionando e baixa a skill fixada quando `agents/` não existe.
+- A CLI do dumps e o conector continuam sendo publicadores opcionais. A skill continua perguntando antes de publicar em qualquer lugar, e as regras enterprise não mudam.
+- A autoria e a licença MIT não mudam, e as URLs do ZIP, do `.txt` e do schema continuam sendo servidas.
+
+Esses caminhos ficam por no mínimo 2 releases e 60 dias, o que durar mais, e a remoção exige aprovação própria. Não deixe `dump-this@dump-this` e `dump-this@dumps` habilitados ao mesmo tempo.
+
 ## Claude Code
 
 **Instalação recomendada, pelo plugin.** O marketplace baixa a skill do repositório e mantém a

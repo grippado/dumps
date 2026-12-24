@@ -1,0 +1,7 @@
+The redirect is prepared and inactive. Activate it only after the standalone Pages site is published and validated.
+
+1. Confirm https://grippado.github.io/dump-this/ and /pt-BR/ return 200 and work on a phone.
+2. Copy scripts/migration/skill-redirect.html over site/skill/index.html in a pull request.
+3. Merging that pull request deploys the legacy Pages workflow (pages.yml runs on push to main when site/** changes). That is a deploy and needs its own approval.
+
+Rollback: revert the pull request; the workflow redeploys the previous page.
