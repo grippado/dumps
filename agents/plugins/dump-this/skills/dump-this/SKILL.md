@@ -2,7 +2,7 @@
 name: dump-this
 description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness, asks where to publish and delivers the result to the chosen destination: a Claude Artifact, ChatGPT Sites, a self-hosted publisher the user has installed, or just the HTML file. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
 metadata:
-  version: "1.4.1"
+  version: "1.5.0"
 ---
 
 # dump-this
@@ -72,8 +72,17 @@ guide expresses each level; it does not add dial positions.
 ## 4. Read the rules, then the recipe
 
 Read `recipes/base.md` and then `recipes/<type>.md` from this skill's folder. Follow style, base
-and type recipe. When the user provided images, also read `recipes/images.md`. Read
-`recipes/publishing.md` before every delivery. In enterprise mode, also read
+and type recipe. Then read the two short guides for this page and apply them yourself, in this
+conversation, with no subagent: `specialists/dump-recipe-<type>.md` and
+`specialists/dump-style-<level>.md` (level: classic, refined, bold or avant-garde, or byos when a
+style pack is used). They exist to push the page away from the generic look, and they cost two small
+file reads. When the user asks for Mixxed Feel, for an overlay on a style they chose, names the
+feelings they want, or asks for a creative direction, also read `recipes/mixxed-feel.md` and
+`recipes/specialists.md` and take the creative route they describe. When the user asks for specialists by
+name with a style they chose (or none), read `recipes/specialists.md` and take its specialists route: the same
+two guides, run as subagents where the harness has them, with no sampler and no Director. An explicit style or
+level on its own is neither of those requests. When the user provided images, also read
+`recipes/images.md`. Read `recipes/publishing.md` before every delivery. In enterprise mode, also read
 `recipes/enterprise.md` and follow its delivery and access rules. If the files are not available
 (for example when these instructions were pasted into a chat), apply the summary below.
 

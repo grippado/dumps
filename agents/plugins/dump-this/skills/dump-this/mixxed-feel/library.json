@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 1,
+  "emotions": {
+    "calm": {
+      "font-pairing": [
+        "soft serif with plain sans",
+        "humanist pair",
+        "light serif display with sans"
+      ],
+      "color-roles": [
+        "warm paper ground, deep ink, one muted accent",
+        "cool grey ground, slate ink, sage accent",
+        "cream ground, brown ink, clay accent"
+      ],
+      "composition": [
+        "single column with wide margins",
+        "shelf of evenly spaced cards",
+        "ledger rows with long gutters"
+      ],
+      "geometry": [
+        "large soft radii",
+        "thin rules and open space",
+        "rounded tags on a quiet grid"
+      ],
+      "texture": [
+        "paper grain",
+        "none",
+        "linen weave"
+      ],
+      "effects": [
+        "no shadows, hairline borders",
+        "very soft ambient shadow",
+        "tonal layering only"
+      ],
+      "motion": [
+        "120ms lift on hover and focus",
+        "slow fade of the active state",
+        "no motion beyond focus change"
+      ],
+      "rhythm": [
+        "generous and even steps",
+        "slow vertical pacing",
+        "wide gaps between groups"
+      ]
+    },
+    "joy": {
+      "font-pairing": [
+        "rounded sans with friendly serif",
+        "chunky display with plain sans",
+        "geometric sans pair"
+      ],
+      "color-roles": [
+        "bright ground, dark ink, two warm accents",
+        "sunny accent on off-white ground",
+        "pastel ground with saturated accent"
+      ],
+      "composition": [
+        "staggered cards",
+        "bento tiles of mixed sizes",
+        "centered stack with big headings"
+      ],
+      "geometry": [
+        "pill shapes",
+        "circles and soft squares",
+        "chunky radii"
+      ],
+      "texture": [
+        "flat color fields",
+        "subtle dot pattern",
+        "none"
+      ],
+      "effects": [
+        "offset hard shadows",
+        "soft color glow on focus",
+        "sticker outlines"
+      ],
+      "motion": [
+        "small bounce on toggle",
+        "180ms scale on hover",
+        "staggered fade-in on load"
+      ],
+      "rhythm": [
+        "playful uneven spacing",
+        "tight cluster then open gap",
+        "even and bouncy"
+      ]
+    },
+    "urgency": {
+      "font-pairing": [
+        "condensed sans with mono",
+        "bold grotesque with plain sans",
+        "heavy display with sans"
+      ],
+      "color-roles": [
+        "near-black ground, white ink, one signal accent",
+        "white ground, black ink, red signal",
+        "dark navy ground, pale ink, amber signal"
+      ],
+      "composition": [
+        "dense table with pinned header",
+        "headline numbers over a list",
+        "two-column status board"
+      ],
+      "geometry": [
+        "sharp corners",
+        "thick rules",
+        "square badges"
+      ],
+      "texture": [
+        "none",
+        "fine scanline",
+        "flat"
+      ],
+      "effects": [
+        "high-contrast outlines",
+        "no shadows",
+        "accent bar on the leading edge"
+      ],
+      "motion": [
+        "instant state change",
+        "100ms slide of the active row",
+        "no decorative motion"
+      ],
+      "rhythm": [
+        "tight and regular",
+        "compact steps",
+        "dense with strong separators"
+      ]
+    },
+    "trust": {
+      "font-pairing": [
+        "classic serif with sans",
+        "neutral grotesque pair",
+        "humanist serif with sans"
+      ],
+      "color-roles": [
+        "white ground, navy ink, one teal accent",
+        "light grey ground, charcoal ink, blue accent",
+        "ivory ground, dark green ink, gold accent"
+      ],
+      "composition": [
+        "clear header then ordered sections",
+        "two-column reading with summary rail",
+        "table with a quiet summary row"
+      ],
+      "geometry": [
+        "small radii",
+        "consistent hairlines",
+        "aligned grid with fixed gutters"
+      ],
+      "texture": [
+        "none",
+        "faint paper",
+        "flat"
+      ],
+      "effects": [
+        "subtle elevation on cards",
+        "no effects",
+        "thin underline accents"
+      ],
+      "motion": [
+        "150ms ease on hover",
+        "none beyond focus",
+        "gentle expand of details"
+      ],
+      "rhythm": [
+        "steady baseline",
+        "regular and calm",
+        "consistent section spacing"
+      ]
+    },
+    "curiosity": {
+      "font-pairing": [
+        "slab with sans",
+        "serif display with mono notes",
+        "quirky serif with sans"
+      ],
+      "color-roles": [
+        "off-white ground, ink, two contrasting accents",
+        "deep ground, light ink, one vivid accent",
+        "tinted ground, dark ink, hot accent"
+      ],
+      "composition": [
+        "index cards with marginalia",
+        "asymmetric two-column",
+        "annotated list with side notes"
+      ],
+      "geometry": [
+        "mixed radii by role",
+        "tabs and notches",
+        "folded corners"
+      ],
+      "texture": [
+        "paper grain",
+        "fine grid paper",
+        "none"
+      ],
+      "effects": [
+        "hand-drawn underline",
+        "soft inset on cards",
+        "paper shadow"
+      ],
+      "motion": [
+        "120ms reveal of details",
+        "card flip on activate",
+        "fade between filtered sets"
+      ],
+      "rhythm": [
+        "varied spacing that groups related items",
+        "slightly uneven on purpose",
+        "open then dense"
+      ]
+    },
+    "drama": {
+      "font-pairing": [
+        "high-contrast serif display with sans",
+        "oversized display with small mono",
+        "condensed display with serif"
+      ],
+      "color-roles": [
+        "black ground, ivory ink, one rich accent",
+        "deep burgundy ground, cream ink, gold accent",
+        "dark ground, white ink, electric accent"
+      ],
+      "composition": [
+        "full-width bands with large type",
+        "poster-style hero then list",
+        "stacked sections with strong scale jumps"
+      ],
+      "geometry": [
+        "hard edges and big blocks",
+        "thin rules against heavy type",
+        "angled dividers"
+      ],
+      "texture": [
+        "film grain",
+        "none",
+        "subtle noise"
+      ],
+      "effects": [
+        "strong contrast crops",
+        "gradient wash behind headings",
+        "glow limited to the accent"
+      ],
+      "motion": [
+        "300ms reveal on scroll",
+        "slow fade of the hero",
+        "no motion beyond focus change"
+      ],
+      "rhythm": [
+        "big pauses between sections",
+        "dramatic scale steps",
+        "tight inside, wide outside"
+      ]
+    }
+  },
+  "axisOrder": [
+    "composition",
+    "font-pairing",
+    "color-roles",
+    "rhythm",
+    "texture",
+    "geometry",
+    "effects",
+    "motion"
+  ]
+}
