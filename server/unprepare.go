@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -102,7 +103,7 @@ func ogRunSpan(data, view []byte, pageURL string) (span, bool) {
 	}
 	site := pyEsc(hostOf(pageURL))
 	own := pyEsc(pageURL)
-	thumb := pyEsc(schemeHost(pageURL)) + "/_/thumbs/"
+	thumb := pyEsc(schemeHost(pageURL) + "/_/thumbs/" + path.Base(strings.TrimSuffix(pageURL, "/")) + ".jpg")
 	authorDesc := cleanText(first("description"))
 	run := map[string]string{}
 	accept := func(key, val string) bool {
@@ -142,6 +143,7 @@ func ogRunSpan(data, view []byte, pageURL string) (span, bool) {
 	}
 	pos := at
 	last := -1
+	image := span{-1, -1}
 	for {
 		m := ogInjectedRe.FindSubmatchIndex(data[pos:])
 		if m == nil {
@@ -154,6 +156,12 @@ func ogRunSpan(data, view []byte, pageURL string) (span, bool) {
 			break
 		}
 		run[key] = val
+		if strings.HasPrefix(key, "og:image") {
+			if image.from < 0 {
+				image.from = pos + m[0]
+			}
+			image.to = pos + m[1]
+		}
 		last = idx
 		pos += m[1]
 	}
@@ -161,10 +169,18 @@ func ogRunSpan(data, view []byte, pageURL string) (span, bool) {
 	_, hasType := run["og:type"]
 	_, hasSite := run["og:site_name"]
 	_, hasLocale := run["og:locale"]
-	if !hasURL && !(hasType && hasSite && hasLocale) {
-		return span{}, false
+	mirrors := func(twitter, og string) bool {
+		t, ok := run[twitter]
+		o, has := run[og]
+		return ok && has && t == o
 	}
-	return span{at, pos}, true
+	if hasURL || hasType && hasSite && hasLocale || mirrors("twitter:title", "og:title") || mirrors("twitter:description", "og:description") {
+		return span{at, pos}, true
+	}
+	if _, hasImage := run["og:image"]; hasImage {
+		return image, true
+	}
+	return span{}, false
 }
 
 func unprepareDir(root, pageURL string) error {

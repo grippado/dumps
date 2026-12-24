@@ -125,7 +125,7 @@ dumps dest list | add <nome> ... | rm <nome>
 | `list` | Lista os dumps por data de atualização |
 | `archive`, `unarchive` | Tira um dump da home sem tirar do ar, ou devolve |
 | `edit` | Troca o título na home e na listagem. A barra dentro do HTML só muda no próximo publish |
-| `thumb` | Copia o conteúdo de um dump publicado, fotografa a cópia na sua máquina e grava o resultado como miniatura, sem republicar. `--image` usa um JPEG 16:10 seu, `--missing` faz todos os dumps sem miniatura. Conteúdo, datas, dono e estado na home não mudam. Exige `apply-thumb` no binário do servidor. Veja [Miniaturas](local.md#miniaturas) |
+| `thumb` | Copia o conteúdo de um dump publicado, fotografa a cópia na sua máquina e grava o resultado como miniatura, sem republicar. `--image` usa um JPEG 16:10 seu, `--missing` faz todos os dumps sem miniatura ou só com a capa genérica. Ele também atualiza as tags de prévia que o dumps pôs nas páginas. Conteúdo, datas, dono e estado na home não mudam. Exige `apply-thumb` no binário do servidor. Veja [Miniaturas](local.md#miniaturas) |
 | `rm` | Apaga o conteúdo, o manifest e a miniatura |
 | `regen` | Refaz a home e a listagem a partir dos manifests |
 | `pull` | Traz para o dumps local os dumps que existem só num destino remoto, mantendo id, título e estado (arquivado ou não). Veja [Pull](#pull) |
@@ -386,7 +386,7 @@ O pedido é `multipart/form-data` com estas partes, cada uma no máximo uma vez:
 
 - `fields`: JSON, chave desconhecida é recusada. `title` (obrigatório), `kind` (`dir` ou `file`, obrigatório), `source_name` (obrigatório), `id`, `title_explicit`, `authors` (até 20 `{name, url}`, `url` opcional e `http(s)`), `bar`, `footer`, `hidden`, `source` (`cli` ou `agent`).
 - `content`: o `tar.gz`. Precisa ter um `index.html` comum na raiz. Só arquivos comuns e pastas: symlink, hardlink, device, fifo, caminho absoluto, `..` e entradas chamadas `.DS_Store`, `.git` ou começando com `._` são recusados com `400`. Os modos são normalizados para `0644` e `0755`. Com `kind` `file`, o pacote só pode ter o `index.html`.
-- `thumb`: JPEG opcional, até 2 MiB. Sem ele, um dump que já tem miniatura continua com ela.
+- `thumb`: JPEG opcional, até 2 MiB. Sem ele, um dump que já tem miniatura continua com ela e um novo ganha uma capa genérica.
 
 O servidor nunca lê `version`, `url`, `bytes`, `created`, `updated`, `machine` nem `publisher` do pedido (enviar é `400`). Ele os deriva, junto do id quando `id` falta (10 caracteres de `a-z2-7`), e mescla `created`, `archived`, `title_locked` e `source` do manifest anterior do mesmo jeito que o `dumps publish`. Com `--publish-only`, um dump sem manifest anterior é arquivado, seja qual for o `hidden`. A versão da barra é o hash do arquivo da barra já instalado. `machine` é `https`. `publisher` é a identidade que o modo de login devolveu: o e-mail do token do Access, `service:<common_name>` num service token, ou o login do Tailscale. Pedido sem identidade utilizável é recusado com `403`.
 
