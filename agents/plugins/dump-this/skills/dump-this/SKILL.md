@@ -2,7 +2,7 @@
 name: dump-this
 description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness, asks where to publish and delivers the result to the chosen destination: a Claude Artifact, ChatGPT Sites, a self-hosted publisher the user has installed, or just the HTML file. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
 metadata:
-  version: "1.5.0"
+  version: "1.5.1"
 ---
 
 # dump-this
