@@ -81,7 +81,7 @@ Veja um exemplo de cada tipo e nível em
 
 Um pacote Style Pack v1 acrescenta tokens de design, voz, exemplos e regras de apresentação ao dial
 de estilo. Cada pacote mantém os quatro níveis e declara os formatos de conteúdo que suporta. A
-[prévia Caderno de campo](https://grippado.github.io/dumps/style-packs/) aplica um pacote de landing
+[prévia Caderno de campo](https://grippado.github.io/dump-this/style-packs/) aplica um pacote de landing
 page nos quatro níveis. Veja o [formato e o validador](style-packs.md) para criar uma contribuição.
 
 ## O dump-this tem repositório próprio
@@ -154,8 +154,7 @@ Depois peça o artefato em palavras ("faz um dump disso como dashboard"). Para a
 `codex plugin marketplace upgrade dumps`.
 
 Para publicar uma atualização, edite o pacote em `agents/plugins/dump-this/skills/dump-this/`,
-incremente `version` em `agents/plugins/dump-this/plugin.json`, no frontmatter do `SKILL.md` e na
-página do site `site/index.html` e publique a mudança no repositório. O CI falha quando eles
+incremente `version` em `agents/plugins/dump-this/plugin.json` e no frontmatter do `SKILL.md`, e publique a mudança no repositório. O CI falha quando eles
 divergem. A página do dump-this agora mora no repositório standalone, e `site/skill/index.html`
 só redireciona para lá.
 O Claude Code acompanha a origem Git porque o manifesto dele omite uma versão fixa. O ZIP é

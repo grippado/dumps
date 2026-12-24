@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>dump-this examples: one dump per specialist, from classic to avant-garde</title>
+<title>dumps examples: what you can publish</title>
 <meta name="description" content="Eight pages made by the dump-this skill, one per specialist and style level, with the exact prompt that produced each.">
-<meta property="og:title" content="dump-this examples">
+<meta property="og:title" content="What you can publish with dumps">
 <meta property="og:description" content="Eight pages made by the dump-this skill, from conservative to master innovation, with the prompt behind each one.">
 <meta property="og:image" content="https://grippado.github.io/dumps/examples/thumbs/story.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -59,10 +59,10 @@ footer a{color:var(--fg);font-weight:600}
 </head>
 <body>
 <div class="wrap">
-<nav aria-label="Main"><a class="home" href="../">dumps</a><span data-en="/ examples" data-pt="/ exemplos">/ examples</span><a href="../skill/" data-en="the skill" data-pt="a skill" style="margin-left:14px;font-weight:600">the skill</a><span class="sp"></span>
+<nav aria-label="Main"><a class="home" href="../">dumps</a><span data-en="/ examples" data-pt="/ exemplos">/ examples</span><a href="https://grippado.github.io/dump-this/" data-en="made with dump-this" data-pt="feitas com o dump-this" data-href-en="https://grippado.github.io/dump-this/" data-href-pt="https://grippado.github.io/dump-this/pt-BR/" style="margin-left:14px;font-weight:600">made with dump-this</a><span class="sp"></span>
 <div class="lang" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="pt-BR" aria-pressed="false">PT</button></div></nav>
 <header>
-<h1 data-en-html="One prompt.<br><i>Eight specialists.</i>" data-pt-html="Um pedido.<br><i>Oito especialistas.</i>">One prompt.<br><i>Eight specialists.</i></h1>
+<h1 data-en-html="What you can<br><i>publish.</i>" data-pt-html="O que dá para<br><i>publicar.</i>">What you can<br><i>publish.</i></h1>
 <p class="intro" data-en-html="Every page below was made by the <b>dump-this</b> skill from the prompt under it, with real data from the dumps project itself. The style dial goes from <b>classic</b> to <b>avant-garde</b>, set in plain words." data-pt-html="Cada página abaixo foi feita pela skill <b>dump-this</b> a partir do pedido embaixo dela, com dados reais do próprio projeto dumps. O dial de estilo vai do <b>clássico</b> ao <b>experimental</b>, escolhido em palavras.">Every page below was made by the <b>dump-this</b> skill from the prompt under it, with real data from the dumps project itself. The style dial goes from <b>classic</b> to <b>avant-garde</b>, set in plain words.</p>
 </header>
 <div class="scale" aria-hidden="true"><span data-en="1 classic" data-pt="1 clássico">1 classic</span><span class="bar"></span><span data-en="4 avant-garde" data-pt="4 experimental">4 avant-garde</span></div>
@@ -116,13 +116,14 @@ footer a{color:var(--fg);font-weight:600}
 <span class="title">Linha 19: o dumps em um dia</span>
 <code class="prompt">Conte a história do dumps em um dia, com inovação máxima.</code></span></a>
 </main>
-<footer><span data-en-html="Get the skill: <a href=&quot;../#agent&quot;>Claude Code, Codex, claude.ai, ChatGPT</a>" data-pt-html="Pegue a skill: <a href=&quot;../#agent&quot;>Claude Code, Codex, claude.ai, ChatGPT</a>">Get the skill: <a href="../#agent">Claude Code, Codex, claude.ai, ChatGPT</a></span><span><a href="https://github.com/grippado/dumps">github.com/grippado/dumps</a> · <span data-en="built with" data-pt="feito com">built with</span> <a href="https://grippado.github.io/flux/">flux</a></span></footer>
+<footer><span data-en-html="Get the skill: <a href=&quot;https://grippado.github.io/dump-this/#install&quot;>Claude Code, Codex, claude.ai, ChatGPT</a>" data-pt-html="Pegue a skill: <a href=&quot;https://grippado.github.io/dump-this/pt-BR/#install&quot;>Claude Code, Codex, claude.ai, ChatGPT</a>">Get the skill: <a href="https://grippado.github.io/dump-this/#install">Claude Code, Codex, claude.ai, ChatGPT</a></span><span><a href="https://github.com/grippado/dumps">github.com/grippado/dumps</a> · <span data-en="built with" data-pt="feito com">built with</span> <a href="https://grippado.github.io/flux/">flux</a></span></footer>
 </div>
 <script>
 (function(){
 function apply(lang){var pt=lang==="pt-BR";document.documentElement.lang=lang;
 document.querySelectorAll("[data-en]").forEach(function(el){el.textContent=el.getAttribute(pt?"data-pt":"data-en")});
 document.querySelectorAll("[data-en-html]").forEach(function(el){el.innerHTML=el.getAttribute(pt?"data-pt-html":"data-en-html")});
+document.querySelectorAll("[data-href-pt]").forEach(function(el){el.setAttribute("href",el.getAttribute(pt?"data-href-pt":"data-href-en"))});
 document.querySelectorAll("[data-set-lang]").forEach(function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-set-lang")===lang))});
 try{localStorage.setItem("dumps-lang",lang)}catch(e){}}
 document.querySelectorAll("[data-set-lang]").forEach(function(b){b.addEventListener("click",function(){apply(b.getAttribute("data-set-lang"))})});
