@@ -2,7 +2,7 @@
 name: dump-this
 description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness, asks where to publish and delivers the result to the chosen destination: a Claude Artifact, ChatGPT Sites, a self-hosted publisher the user has installed, or just the HTML file. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
 ---
 
 # dump-this
@@ -72,7 +72,8 @@ guide expresses each level; it does not add dial positions.
 ## 4. Read the rules, then the recipe
 
 Read `recipes/base.md` and then `recipes/<type>.md` from this skill's folder. Follow style, base
-and type recipe. Read `recipes/publishing.md` before every delivery. In enterprise mode, also read
+and type recipe. When the user provided images, also read `recipes/images.md`. Read
+`recipes/publishing.md` before every delivery. In enterprise mode, also read
 `recipes/enterprise.md` and follow its delivery and access rules. If the files are not available
 (for example when these instructions were pasted into a chat), apply the summary below.
 
@@ -87,6 +88,10 @@ accessible controls. Internal company data is allowed only in enterprise mode wh
 and destination are approved.
 If the user picks a connector that publishes pages open to anyone with the link, send the complete
 page and never use it for internal material, even when the user names it.
+Images the user provided are content: embed them as `data:` URIs only from bytes a tool can read,
+resized and without metadata, with `alt` and a caption. Over a connector you type the whole
+argument, so keep the base64 small. If you cannot read the files, say exactly that and offer
+another way. Never invent base64 or an address, and never replace a photo with a drawing.
 In enterprise mode, publish only to a verified organization-owned self-hosted destination using its
 approved configuration, or to an authorized native publisher in the active organization account
 when its access controls match the intended audience. A hidden or unlisted page is not access

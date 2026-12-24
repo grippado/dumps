@@ -42,7 +42,7 @@ often on a phone, with no context. It has to work offline once loaded and look f
 ## Finish
 
 - Headings are semantic (`h1` once, then `h2`, `h3`). Links have meaningful text.
-- Images have `alt`. Interactive controls are buttons, reachable by keyboard, with visible focus.
+- Images the user provided follow [`images.md`](images.md). Images have `alt`. Interactive controls are buttons, reachable by keyboard, with visible focus.
 - `@media print` hides navigation and keeps content readable.
 - Motion only with purpose, and none under `prefers-reduced-motion: reduce`.
 - No console errors. No placeholder text left behind.

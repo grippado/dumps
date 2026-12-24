@@ -16,9 +16,11 @@ with the connector's name and say that anyone with the link can open the page.
 - Never use it for internal or company material, even when the user names the connector: its pages
   open for anyone with the link. Do not call the tool. Deliver the HTML file, say why, and publish
   only if the user then answers that this content can be public.
-- Send the complete page in `html`, never a shortened version, up to 2 MiB in one file. Keep it
-  lean: inline SVG instead of embedded photos. If it does not fit, reduce the page, or use the CLI
-  when the machine has it.
+- Send the complete page in `html`, never a shortened version, up to 2 MiB in one file. Images
+  travel inside it as `data:` URIs. When the user provided images, follow
+  [`images.md`](../recipes/images.md): you write the whole argument yourself, so the practical size
+  is far below 2 MiB. If it does not fit, compress the images or reduce the page, or use the CLI
+  when the machine has it. Never swap a photo the user provided for a drawing.
 - Pages run under the same limits as [HTTPS and guest destinations](dumps-cli.md#https-and-guest-destinations):
   JavaScript works, storage does not survive a reload, and the server sets the footer name.
 - **Cover.** The home card and the link preview show a 16:10 JPEG. Send one when this harness has a
