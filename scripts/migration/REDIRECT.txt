@@ -1,0 +1,11 @@
+The old dump-this page (site/skill/index.html) is now a redirect to https://grippado.github.io/dump-this/.
+
+What stays at the same address: dump-this.zip, dump-this-chatgpt.txt, style-packs/pack.json and
+style-packs/schema/v1.json (all built by .github/workflows/pages.yml), plus the dump-this@dumps
+install through .claude-plugin/marketplace.json and .agents/plugins/marketplace.json.
+
+What changed: the page body moved to the standalone site. The page keeps the legacy install commands
+and the download links as plain text for clients that do not follow redirects.
+
+Rollback: revert the pull request that activated the redirect. Merging the revert deploys the
+previous page through the legacy Pages workflow (pages.yml runs on push to main when site/** changes).

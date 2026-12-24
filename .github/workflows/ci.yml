@@ -31,14 +31,12 @@ jobs:
           v=$(jq -r .version agents/plugins/dump-this/plugin.json)
           grep -qxF "  version: \"$v\"" agents/plugins/dump-this/skills/dump-this/SKILL.md
           grep -qF "claude.ai · v$v<" site/index.html
-          grep -qF "<span>Version $v</span>" site/skill/index.html
-          grep -qF "<span class=\"mono\">v$v</span>" site/skill/index.html
       - name: dump-this mirror matches the pinned tag
         run: bash scripts/check-dump-this-mirror.sh
       - name: test
         run: make test
-      - name: standalone move notice and prepared redirect stay consistent
-        run: bash scripts/check-standalone-notice.sh
+      - name: standalone redirect and legacy URLs stay consistent
+        run: bash scripts/check-standalone-move.sh
       - name: cross-build
         run: |
           cd server

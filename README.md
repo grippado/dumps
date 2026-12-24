@@ -25,7 +25,7 @@ dashboards, and more). It works in your favorite harness, with or without a dump
   into a custom GPT or a Project. Use Sites in the active workspace when available; otherwise get
   the page in canvas.
 
-Its own page, with the eight specialists: [grippado.github.io/dumps/skill](https://grippado.github.io/dumps/skill/).
+Its own page, with the eight specialists: [grippado.github.io/dump-this](https://grippado.github.io/dump-this/).
 It is opinionated on purpose: a style dial read from your own words goes from "conservative"
 to "master innovation", and it refuses the default artifact look. See one example per type at
 [grippado.github.io/dumps/examples](https://grippado.github.io/dumps/examples/).

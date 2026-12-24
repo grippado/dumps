@@ -26,7 +26,7 @@ um servidor dumps:
   num GPT personalizado ou Projeto. Use Sites no workspace ativo quando disponível; caso contrário,
   receba a página no canvas.
 
-A página dela, com os oito especialistas: [grippado.github.io/dumps/skill](https://grippado.github.io/dumps/skill/).
+A página dela, com os oito especialistas: [grippado.github.io/dump-this](https://grippado.github.io/dump-this/).
 Ela é opinativa de propósito: um dial de estilo lido das suas próprias palavras vai de "sóbrio" a
 "inovação máxima", e ela recusa o visual padrão de artefato. Veja um exemplo de cada tipo em
 [grippado.github.io/dumps/examples](https://grippado.github.io/dumps/examples/).
