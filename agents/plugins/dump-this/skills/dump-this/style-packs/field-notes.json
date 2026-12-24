@@ -11,7 +11,7 @@
       "en": "An editorial guide for practical, human-scale product stories.",
       "pt-BR": "Um guia editorial para histórias de produto práticas e humanas."
     },
-    "author": "dumps contributors",
+    "author": "dump-this contributors",
     "license": "MIT"
   },
   "supports": ["landing"],

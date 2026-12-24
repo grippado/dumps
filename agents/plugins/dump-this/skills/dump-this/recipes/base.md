@@ -5,7 +5,10 @@ often on a phone, with no context. It has to work offline once loaded and look f
 
 ## Structure
 
-- One `index.html`. Images or data next to it in the same folder, referenced by relative path.
+- One `index.html` with everything inlined (SVG for graphics, small data URIs when an image is
+  unavoidable). A single file is the most portable shape: some publishers take only one file, so
+  never assume a folder will be accepted. Add files next to it only when the page truly needs them
+  and the chosen destination takes a folder.
 - Inline CSS and JS. If a library is truly needed, load it from a major CDN pinned to an exact
   version (for example `https://cdn.jsdelivr.net/npm/chart.js@4.4.6`). Prefer no library.
 - `<html lang>` matching the content, `<meta charset="utf-8">`, a viewport meta, a real `<title>`

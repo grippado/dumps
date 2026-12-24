@@ -1,8 +1,8 @@
 ---
 name: dump-this
-description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness, asks where to publish and delivers the result to the chosen destination: a dumps server, Claude Artifacts, ChatGPT Sites, or another publisher the user names. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
+description: "Turn a request or the current conversation into a polished, self-contained HTML page made the way a specialist would make it (report, story timeline, slides, dashboard, doc, comparison, changelog, landing). Works in any harness, asks where to publish and delivers the result to the chosen destination: a Claude Artifact, ChatGPT Sites, a self-hosted publisher the user has installed, or just the HTML file. Supports account-aware enterprise delivery. Use when the user says dump this, dump-this, asks for a shareable page, an artifact, a report page, slides, a dashboard, wants to publish or share content as a page, or asks for internal company artifacts."
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # dump-this
@@ -85,14 +85,14 @@ answer or key number first; real data only, never invented; no secrets, credenti
 cookies; a real `<title>` and `<meta name="description">`; semantic headings and keyboard
 accessible controls. Internal company data is allowed only in enterprise mode when the audience
 and destination are approved.
-If the user picks a dumps connector (`publish_page`), send the complete page; its link is open to
-anyone who has it, so never use it for internal material, even when the user names it.
-In enterprise mode, publish only to a verified organization-owned `DUMPS_URL` using its approved
-CLI configuration, or to an authorized native publisher in the active organization account when
-its access controls match the intended audience. `--hidden` is not access control. Never fall back
-to a personal host or an unapproved third-party publisher for internal material; if no approved
-destination is available, keep the HTML in the approved workspace and ask where the organization
-allows delivery.
+If the user picks a connector that publishes pages open to anyone with the link, send the complete
+page and never use it for internal material, even when the user names it.
+In enterprise mode, publish only to a verified organization-owned self-hosted destination using its
+approved configuration, or to an authorized native publisher in the active organization account
+when its access controls match the intended audience. A hidden or unlisted page is not access
+control. Never fall back to a personal host or an unapproved third-party publisher for internal
+material; if no approved destination is available, keep the HTML in the approved workspace and ask
+where the organization allows delivery.
 Never the default-artifact look (centered gradient hero plus three cards, emoji icons, shadows on
 everything, topic-only titles). Never use a Unicode arrow, check mark or symbol as a design
 element or oversized decorative glyph: iOS and Android paint them as color emoji that ignore
@@ -112,61 +112,38 @@ a small note at the bottom.
 
 Read `recipes/publishing.md` and follow **Ask where to publish**: unless the request already names
 exactly one available and allowed destination, the profile is `file`, the user already chose for
-this page or the run cannot ask, ask the user before delivering. The options are the destinations
-from `dumps dest list` (or the verified default of `dumps config` when that list is empty), the
-dumps connector (only when the harness exposes its `publish_page` tool), a Claude Artifact (only in
-Claude), ChatGPT Sites (only in ChatGPT or Codex) and the HTML file. `DUMP_THIS_PUBLISHER=native`
-removes the dumps options, the connector included. Do not publish before the answer. Without a question, if the user names a publisher that
-is unknown, unavailable or not allowed, do not publish. Otherwise resolve in this order: a publisher
-the user names, the account profile's `DUMP_THIS_PUBLISHER` setting, then `auto` capability detection. A profile
-setting of `native` must never fall back to the dumps CLI. Use the account and workspace already
-active in this harness; never switch accounts or ask for credentials in chat.
+this page or the run cannot ask, ask the user before delivering. Offer only the adapters in
+`publishers/` that this harness can really use, and the HTML file last. Do not publish before the
+answer. Without a question, if the user names a publisher that is unknown, unavailable or not
+allowed, do not publish. Otherwise resolve in this order: a publisher the user names, the account
+profile's `DUMP_THIS_PUBLISHER` setting, then `auto` capability detection. A profile setting of
+`native` must never fall back to a self-hosted adapter. Use the account and workspace already active
+in this harness; never switch accounts or ask for credentials in chat.
 
 ## 7. Deliver it
 
 In enterprise mode, follow `recipes/enterprise.md` before choosing a delivery option. Never send
-internal material to an unverified personal dumps host or to an unapproved artifact service.
+internal material to an unverified personal host or to an unapproved artifact service.
 
-The destination the user chose in step 6 wins. Without a question, choose the first option that
-applies:
+The destination the user chose in step 6 wins. Read only that adapter in `publishers/` and follow
+it. Without a question, choose the first option that applies:
 
-1. **The selected publisher is `dumps`** and `dumps config` verifies the intended `DUMPS_URL`
-   (for a registered destination, `dumps config --to <name>`, then add `--to <name>` to every
-   command below and to the follow-ups):
-   save the page to a temporary folder and publish it hidden, marked as made by an agent:
-
-   ```bash
-   dumps publish <folder-or-file> --title "<title>" --hidden --source agent
-   ```
-
-   The link works right away but the dump stays off the public home page; the owner reviews it
-   and clicks **Publicar** in the admin to put it on the home. Drop `--hidden` only when the
-   user explicitly asks for the home page. `--id <slug>` gives a readable, stable URL;
-   republishing the same id updates it.
-2. **The user picked or named the dumps connector** (never choose it by yourself): call `publish_page` with `title` and the complete `html`,
-   following **Dumps connector** in `recipes/publishing.md`. Pass `id` only to update a page the
-   user published before or when the user asked for that id. Add the cover image described there when
-   this harness can produce the file. If the page is internal or for a
-   restricted audience, do not call it, even if the user named it: deliver the HTML file, say that
-   the link would be open to anyone, and wait for the user to confirm the content can be public.
-3. **The selected publisher is native:** use Claude Artifacts in claude.ai, ChatGPT Sites when its
-   native Sites tool is available, or another publishing integration exposed by the active
-   harness, other than the dumps connector. Create the artifact or Site in the current account. Keep a new ChatGPT Site private by
-   default. Do not widen its audience unless the user asked for that audience and the account
-   allows it. Claude for Work artifacts stay within their organization. If the platform renders an
-   artifact but does not expose a publish action to the agent, leave it ready for review and tell
-   the user which built-in Share or Publish action remains.
-4. **No selected publisher is available:** write `index.html` to the approved workspace (or print
-   it in one fenced `html` block). State that it is an HTML file and has not been published. Never
-   silently switch to another account or publisher.
+1. **The selected publisher is native:** the Claude Artifact adapter in Claude, the ChatGPT Sites
+   adapter in ChatGPT or Codex. Create the artifact or Site in the current account. Keep a new
+   ChatGPT Site private by default. Do not widen its audience unless the user asked for that audience
+   and the account allows it. If the platform renders an artifact but does not expose a publish
+   action to the agent, leave it ready for review and tell the user which built-in Share or Publish
+   action remains.
+2. **The selected publisher is a self-hosted adapter** and its checks pass: follow that adapter.
+3. **The user picked or named a connector that publishes pages open to anyone with the link:** only
+   when its adapter says it is allowed, and never for internal or restricted material, even if the
+   user named it. Deliver the HTML file, say that the link would be open to anyone, and wait for the
+   user to confirm the content can be public.
+4. **No selected publisher is available:** follow `publishers/file.md`. State that it is an HTML file
+   and has not been published. Never silently switch to another account or publisher.
 
 ## 8. Report back
 
 One short message: what was made (type, style level and title), which publisher and account audience
-were used, and where it is (URL, artifact or path). For dumps, include the follow-ups:
-`dumps unarchive <id>` or the Publicar button to show it on the home, `dumps edit <id> --title
-"..."` to rename, `dumps rm <id>` to delete. If a registered destination was used, every one of
-these commands must carry `--to <name>`. For an https destination (`transport https` in
-`dumps config`), leave them out and read **HTTPS and guest destinations** in
-`recipes/publishing.md`. For the dumps connector, leave them out too, give the returned URL and
-`id`, and say that anyone with the link can open the page.
+were used, and where it is (URL, artifact or path). Add the follow-up commands only when the adapter
+lists them.

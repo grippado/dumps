@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://grippado.github.io/dumps/style-packs/schema/v1.json",
-  "title": "dumps Style Pack",
+  "title": "dump-this Style Pack",
   "description": "A declarative presentation guide for dump-this, version 1.",
   "type": "object",
   "additionalProperties": false,
