@@ -15,7 +15,8 @@ tool, one image at a time.
   not give me the image files, so I cannot put them in the page." Offer what works: attach them
   again as files where code can read them, run the request in a harness with file access, or send
   an HTML file that already contains them. Publishing without them needs the user's agreement, and
-  the page says where an image is missing.
+  the page says where an image is missing. If you cannot ask, keep the HTML file, do not publish,
+  and name the missing images.
 
 Do not say that the publisher or the connector forbids images: `publish_page` accepts `data:`
 URIs inside the HTML. Never write, complete or repair base64 from memory, never invent an image
@@ -23,39 +24,65 @@ URL, and do not download a private or signed-in address to get the picture.
 
 ## Prepare each image
 
-Use a tool, never by hand. Apply the camera orientation, resize, compress to WebP or JPEG, and
-remove metadata, which can carry the location where a photo was taken. With Pillow:
+Use a tool, never by hand. Apply the camera orientation, resize, compress to WebP and remove
+metadata, which can carry the location where a photo was taken. With Pillow, one image per run
+(source, output, long side, quality):
 
 ```bash
-python3 -c 'import sys; from PIL import Image, ImageOps; im = ImageOps.exif_transpose(Image.open(sys.argv[1])).convert("RGB"); im.thumbnail((int(sys.argv[3]), int(sys.argv[3]))); im.save(sys.argv[2], "WEBP", quality=int(sys.argv[4]))' photo.jpg photo.webp 1600 80
+python3 -c 'import sys
+from PIL import Image, ImageOps
+src = Image.open(sys.argv[1])
+if getattr(src, "is_animated", False):
+    print("animated: only the first frame is kept")
+im = ImageOps.exif_transpose(src)
+icc = im.info.get("icc_profile")
+if im.mode not in ("RGB", "RGBA"):
+    im, icc = im.convert("RGBA"), None
+im.thumbnail((int(sys.argv[3]), int(sys.argv[3])))
+im.save(sys.argv[2], "WEBP", quality=int(sys.argv[4]), icc_profile=icc, exif=b"", xmp=b"")
+print(*im.size)' photo.jpg one.webp 1600 80
 ```
 
-Without Pillow, `magick photo.jpg -auto-orient -resize "1600x1600>" -strip -quality 80 photo.webp`
-does the same. `cwebp -q 80 -resize 1600 0` also removes metadata, but it ignores the camera
-orientation, so check the result. If you cannot remove the metadata, say so before publishing.
+The last line printed is the width and height for the `<img>`. Transparency is kept; tell the
+user if an animation was flattened. Pillow does not open HEIC, the usual iPhone format, without an
+extra plugin: convert it first (`sips -s format jpeg` on macOS) or say that you cannot read it.
+Another tool is fine if it does all of the above. If you cannot remove the metadata, say so
+before publishing.
 
 Write each image in a `<figure>` with `width`, `height`, an `alt` that describes what is visible
-and a `<figcaption>`. Take names, places and dates only from what the user said. Style with
-`max-width: 100%; height: auto`.
+and a `<figcaption>`, escaping both texts for HTML. Take names, places and dates only from what
+the user said. Style with `max-width: 100%; height: auto`.
 
 ## Embed by script, then measure
 
-Keep a placeholder such as `src="PHOTO_1"` in the HTML and let a script swap in the data URI, so
-the base64 never passes through your text. Then measure the whole file in UTF-8 bytes:
+Write the page as `page.html`, with `src="PHOTO_1"`, `src="PHOTO_2"` and so on. The script reads
+it and writes `index.html`, so the base64 never passes through your text and you can run it again
+after compressing more:
 
 ```bash
-python3 -c 'import base64, pathlib, sys; p = pathlib.Path("index.html"); h = p.read_text(encoding="utf-8"); [h := h.replace(f"\"PHOTO_{i}\"", "\"data:image/webp;base64," + base64.b64encode(pathlib.Path(f).read_bytes()).decode() + "\"") for i, f in enumerate(sys.argv[1:], 1)]; p.write_text(h, encoding="utf-8"); print(len(h.encode("utf-8")), "bytes")' one.webp two.webp three.webp
-wc -c index.html
+python3 -c 'import base64, pathlib, sys
+h = pathlib.Path("page.html").read_text(encoding="utf-8")
+total = 0
+for i, f in enumerate(sys.argv[1:], 1):
+    key = f"\"PHOTO_{i}\""
+    assert key in h, "missing in page.html: " + key
+    data = base64.b64encode(pathlib.Path(f).read_bytes()).decode()
+    total += len(data)
+    h = h.replace(key, "\"data:image/webp;base64," + data + "\"")
+assert "\"PHOTO_" not in h, "placeholder without an image"
+pathlib.Path("index.html").write_text(h, encoding="utf-8")
+print(total, "base64 characters,", len(h.encode("utf-8")), "bytes of HTML")' one.webp two.webp three.webp
 ```
 
-Base64 adds about one third to each image. Check that no placeholder is left.
+Base64 adds about one third to each image.
 
 ## Budget by route
 
 | Route | How the page travels | Budget |
 |---|---|---|
-| File only, or `dumps publish` of your own destination | The tool reads the file | Long side up to 1600 px, about 300 KB each. A folder with relative files also works here. |
+| File only, or `dumps publish` of your own destination | The tool reads the file | Long side up to 1600 px, about 300 KB each. |
 | `dumps publish` to a guest or HTTPS destination | The tool reads the file | One `index.html` up to 16 MiB with the images embedded. |
+| Claude Artifact, ChatGPT Sites or canvas | Depends on the harness | Like a file if the tool takes a path. If you write the content yourself, like the connector below. |
 | Dumps connector (`publish_page`) | **You write the whole HTML as the tool argument** | Server limit 2 MiB. Practical limit much lower, see below. |
 
 Over the connector, a file on disk does not reach the server by itself: unless this harness can
