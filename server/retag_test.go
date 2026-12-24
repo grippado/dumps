@@ -324,3 +324,48 @@ func TestRepublishNeverRedrawsARealCoverMarkedAsGeneric(t *testing.T) {
 		t.Fatalf("a capa real virou genérica: %v", got)
 	}
 }
+
+func TestApplyThumbUpgradesGeneratedCardWhenOnlyTwitterTextIsAuthored(t *testing.T) {
+	_, root := newMCP(t)
+	legacyDump(t, root, "abc", false, map[string]string{"index.html": `<head>
+<meta name="twitter:title" content="Do autor">
+<meta name="twitter:description" content="Também do autor"></head>`})
+	if code, out := applyThumb(t, root, "abc", testJPEG(t, 640, 400, 10)); code != 0 {
+		t.Fatalf("%d %s", code, out)
+	}
+	if page := dumpHTML(t, root, "abc", "index.html"); !strings.Contains(page, `content="summary_large_image"`) || strings.Count(page, "twitter:card") != 1 {
+		t.Fatalf("%s", page)
+	}
+}
+
+func TestApplyThumbKeepsAuthorCardWhenOnlyOGTitleIsAuthoredLater(t *testing.T) {
+	card := `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="Do autor"><meta name="twitter:description" content="Também do autor">`
+	_, root := newMCP(t)
+	legacyDump(t, root, "abc", false, map[string]string{"index.html": `<head>` + card + ` <meta property="og:title" content="Outro"></head>`})
+	if code, out := applyThumb(t, root, "abc", testJPEG(t, 640, 400, 10)); code != 0 {
+		t.Fatalf("%d %s", code, out)
+	}
+	if page := dumpHTML(t, root, "abc", "index.html"); !strings.Contains(page, card) || strings.Contains(page, "summary_large_image") {
+		t.Fatalf("%s", page)
+	}
+}
+
+func TestUnprepareKeepsAuthorTags(t *testing.T) {
+	page := testBase + "/abc/"
+	image := `<meta property="og:image" content="` + testBase + `/_/thumbs/abc.jpg?v=1">`
+	author := `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="Do autor">`
+	other := `<meta property="og:image" content="` + testBase + `/_/thumbs/outro.jpg?v=1">`
+	for name, tc := range map[string][2]string{
+		"twitter colado depois da imagem": {`<head>` + image + author + `</head>`, `<head>` + author + `</head>`},
+		"miniatura de outro dump":         {`<head>` + other + `</head>`, `<head>` + other + `</head>`},
+	} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "index.html"), []byte(tc[0]), 0o644)
+		if err := unprepareDir(dir, page); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, "index.html")); string(got) != tc[1] {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}

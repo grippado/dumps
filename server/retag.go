@@ -107,12 +107,15 @@ func retagImage(data []byte, guest bool, im shareImage) []byte {
 	found := headMetas(data, view)
 	images, cards := 0, 0
 	var authorTitle string
+	authorTwitterText := false
 	for _, d := range found {
 		switch d.key() {
 		case "og:image":
 			images++
 		case "twitter:card":
 			cards++
+		case "twitter:title", "twitter:description":
+			authorTwitterText = true
 		case "og:title":
 			if authorTitle == "" {
 				authorTitle = cleanText(d["content"])
@@ -151,12 +154,10 @@ func retagImage(data []byte, guest bool, im shareImage) []byte {
 		}
 	}
 	card, hasCard := first["twitter:card"]
-	signed := func(twitter, og string) bool {
-		t, ok := first[twitter]
-		o, has := first[og]
-		return ok && (!has || t.val == o.val)
-	}
-	rewriteCard := hasCard && dumpsRun && (guest || signed("twitter:title", "og:title") || signed("twitter:description", "og:description"))
+	_, runTitle := first["twitter:title"]
+	_, runDesc := first["twitter:description"]
+	rewriteCard := hasCard && dumpsRun && (guest || mirrors("twitter:title", "og:title") || mirrors("twitter:description", "og:description") ||
+		!runTitle && !runDesc && authorTwitterText)
 	if insertAt < 0 {
 		insertAt = anchor
 		if dumpsRun && len(run) > 0 {
