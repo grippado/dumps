@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>dumps: publish any HTML artifact to your own domain</title>
-<meta name="description" content="Self-hosted publishing for HTML artifacts. One command (or your AI agent) turns a page into a link on dumps.YOURDOMAIN, served from a phone, a Raspberry Pi, a VPS or your laptop.">
+<meta name="description" content="Self-hosted publishing for HTML artifacts. One CLI command, an MCP connector or an HTTP API turns a page into a link on dumps.YOURDOMAIN, served from a phone, a Raspberry Pi, a VPS or your laptop.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="dumps: publish any HTML artifact to your own domain">
 <meta property="og:description" content="One command, or your AI agent, turns a page into a link on dumps.YOURDOMAIN. Open source, self-hosted, runs even on an old phone.">
@@ -21,15 +21,16 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 ui-sans-serif,s
 a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:1120px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-left))}
 nav.top{position:sticky;top:0;z-index:10;backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);background:color-mix(in srgb,var(--bg) 78%,transparent);border-bottom:1px solid var(--line)}
-nav.top .wrap{display:flex;align-items:center;gap:18px;height:60px}
+nav.top .wrap{display:flex;align-items:center;gap:18px;min-height:60px}
 .logo{display:flex;align-items:center;gap:9px;color:var(--fg);font-weight:800;font-size:19px;letter-spacing:-.02em}
 .logo svg{width:24px;height:24px;color:var(--acc)}
 .logo:hover{text-decoration:none}
-nav.top .links{display:flex;gap:18px;margin-left:auto;font-size:14px}
+nav.top .links{display:flex;flex-wrap:wrap;justify-content:flex-end;min-width:0;gap:18px;margin-left:auto;font-size:14px}
 nav.top .links a{color:var(--mut)}nav.top .links a:hover{color:var(--fg);text-decoration:none}
-.lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--card)}
+.lang{flex:none;display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--card)}
 .lang button{font:inherit;font-size:12px;font-weight:600;border:0;background:transparent;color:var(--mut);padding:4px 10px;border-radius:999px;cursor:pointer}
 .lang button[aria-pressed="true"]{background:var(--soft);color:var(--acc)}
+@media (max-width:900px){nav.top .links{gap:12px;font-size:13px}}
 @media (max-width:720px){nav.top .links{display:none}.lang{margin-left:auto}}
 header.hero{padding:clamp(56px,10vw,120px) 0 clamp(40px,6vw,72px);position:relative;overflow:hidden}
 header.hero:before{content:"";position:absolute;inset:-40% -10% auto auto;width:760px;height:760px;background:radial-gradient(closest-side,color-mix(in srgb,var(--acc) 22%,transparent),transparent);pointer-events:none}
@@ -64,20 +65,12 @@ h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;line-height:1.15;marg
 .card h3{margin:10px 0 6px;font-size:17px;letter-spacing:-.01em}
 .card p{margin:0;color:var(--mut);font-size:15px}
 .ico{width:36px;height:36px;border-radius:10px;background:var(--soft);color:var(--acc);display:grid;place-items:center;font-size:18px}
-.agent{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
-@media (max-width:860px){.agent{grid-template-columns:1fr}}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
-.chip{font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
-.chat{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:18px;box-shadow:var(--shadow);font-size:15px}
-.msg{padding:12px 14px;border-radius:12px;margin:0 0 10px}
-.msg.u{background:var(--soft);margin-left:18%}
-.msg.a{border:1px solid var(--line)}
-.msg code{font:13px ui-monospace,Menlo,monospace}
-.msg .url{color:var(--acc);font-weight:600}
 .recipes .card{display:flex;flex-direction:column}
 .recipes .card .tag{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
 .recipes .card p{flex:1}
 .recipes .card a.more{margin-top:14px;font-weight:600;font-size:14px}
+.pubs .card{display:flex;flex-direction:column;gap:10px}.pubs .card p{flex:1}.pubs pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.sub a{overflow-wrap:anywhere}
 .org-banner{position:relative;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(250px,.9fr);gap:28px;align-items:center;padding:clamp(24px,5vw,42px);overflow:hidden;border:1px solid var(--line);border-radius:20px;background:linear-gradient(120deg,var(--fg),color-mix(in srgb,var(--fg) 82%,var(--acc)));color:var(--bg);box-shadow:var(--shadow);transition:transform .15s ease,border-color .15s ease}
 .org-banner:hover{transform:translateY(-2px);border-color:var(--acc);text-decoration:none}
 .org-banner h2{max-width:18ch;margin:13px 0 10px;color:var(--bg)}
@@ -104,34 +97,12 @@ pre{background:var(--code);border:1px solid var(--line);border-radius:12px;paddi
 .proj h3{margin:0 0 4px;font-size:17px}.proj p{margin:0;color:var(--mut);font-size:15px}
 footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mut);font-size:14px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}
-.live>*,.agent>*,.oss>*,.grid>*,.projects>*,.steps>li{min-width:0}
+.more{font-weight:600;font-size:14px}
+.live>*,.oss>*,.grid>*,.projects>*,.steps>li{min-width:0}
+h1,h2,h3,p,li{overflow-wrap:break-word}h1 em{display:block;width:max-content;max-width:calc(100vw - 40px);font-size:min(1em,calc((100vw - 48px) / 9.8))}
 pre{max-width:100%}.term{max-width:min(720px,100%)}
-.specs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin:0 0 28px}
-.spec{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
-.spec b{display:block;font-size:15px}.spec span{color:var(--mut);font-size:14px}
-.harness{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin:0 0 40px}
-.harness>*{min-width:0}
-.harness .card{display:flex;flex-direction:column;gap:12px}
-.harness .tag{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
-.harness pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:13px}
-.btn.small{padding:9px 14px;font-size:14px;justify-content:center}
-.h3{font-size:22px;letter-spacing:-.015em;margin:0 0 8px}
-.flux{display:inline-flex;align-items:center;gap:8px;margin-top:22px;font-size:14px;color:var(--mut)}
+.flux{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:14px;color:var(--mut)}
 .flux a{font-weight:600}
-.dial{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:0 0 12px}
-.dial .lvl{padding:16px 18px;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line);background:var(--card)}
-.dial .lvl:last-child{border-right:0}
-.dial .n{font:700 12px ui-monospace,Menlo,monospace;color:var(--mut)}
-.dial b{font-size:17px;letter-spacing:-.01em}
-.dial span:last-child{color:var(--mut);font-size:13.5px}
-.dial .l1 b{font-family:Georgia,"Times New Roman",serif;font-weight:600}
-.dial .l2 b{font-weight:500;letter-spacing:-.02em}
-.dial .l3{background:color-mix(in srgb,var(--acc) 12%,var(--card))}.dial .l3 b{font-weight:900;font-size:20px;letter-spacing:-.03em}
-.dial .l4{background:var(--fg);color:var(--bg)}.dial .l4 .n,.dial .l4 span:last-child{color:color-mix(in srgb,var(--bg) 70%,var(--fg))}
-.dial .l4 b{font:800 italic 20px ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.04em}
-.dialnote{color:var(--mut);font-size:14.5px;margin:0 0 28px;max-width:70ch}
-@media (max-width:720px){.dial{grid-template-columns:1fr 1fr}.dial .lvl:nth-child(2){border-right:0}.dial .lvl:nth-child(-n+2){border-bottom:1px solid var(--line)}}
-.sub.small{font-size:14.5px}.sub code{font:13px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
 .newskill{display:inline-flex;align-items:center;gap:8px;margin-left:10px;font-size:13px;color:var(--fg);padding:5px 12px 5px 6px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
 .newskill b{font-size:11px;letter-spacing:.06em;text-transform:uppercase;background:var(--acc);color:#fff;padding:2px 8px;border-radius:999px}
 .newskill:hover{text-decoration:none;border-color:var(--acc)}
@@ -147,12 +118,12 @@ html[lang="en"] [data-lang-show="en"],html[lang="pt-BR"] [data-lang-show="pt-BR"
     <a class="logo" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6.5 12 11l9-4.5L12 2Z" fill="currentColor" opacity=".95"/><path d="m3 11.5 9 4.5 9-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/><path d="m3 16.5 9 4.5 9-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".45"/></svg>dumps</a>
     <div class="links">
       <a href="#live" data-i18n="nav_live">Live</a>
-      <a href="skill/" data-i18n="nav_agent">Skill</a>
+      <a href="#publish" data-i18n="nav_publish">Publish</a>
       <a href="examples/" data-i18n="nav_examples">Examples</a>
-      <a href="style-packs/" data-i18n="nav_styles">Style packs</a>
       <a href="enterprise/" data-i18n="nav_enterprise">Enterprise</a>
-      <a href="#recipes" data-i18n="nav_recipes">Recipes</a>
+      <a href="#recipes" data-i18n="nav_recipes">Hosting</a>
       <a href="#oss" data-i18n="nav_oss">Contribute</a>
+      <a href="#agent">dump-this</a>
       <a href="https://github.com/grippado/dumps">GitHub</a>
     </div>
     <div class="lang" role="group" aria-label="Language">
@@ -165,9 +136,9 @@ html[lang="en"] [data-lang-show="en"],html[lang="pt-BR"] [data-lang-show="pt-BR"
 <header class="hero">
   <div class="wrap">
     <span class="eyebrow" data-i18n="eyebrow">Open source · self-hosted · MIT</span>
-    <a class="newskill" href="skill/"><b data-i18n="new_b">New</b> <span data-i18n="new_s">dump-this: eight specialists make your artifacts, in any harness</span> <span aria-hidden="true">→</span></a>
+    <a class="newskill" href="https://grippado.github.io/dump-this/" data-href-pt="https://grippado.github.io/dump-this/pt-BR/"><b data-i18n="new_b">Optional</b> <span data-i18n="new_s">dump-this designs the page. It has its own site</span> <span aria-hidden="true">→</span></a>
     <h1 data-i18n-html="h1">Publish any HTML artifact to <em>dumps.YOURDOMAIN</em></h1>
-    <p class="lead" data-i18n="lead">One command, or your AI agent, turns a report, a story, a deck or a dashboard into a link on your own domain. It runs on an old phone, a Raspberry Pi, a VPS or just your laptop.</p>
+    <p class="lead" data-i18n="lead">One command, an MCP connector or an HTTP API turns a report, a story, a deck or a dashboard into a link on your own domain. It runs on an old phone, a Raspberry Pi, a VPS or just your laptop.</p>
     <div class="ctas">
       <a class="btn primary" href="https://github.com/grippado/dumps"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg><span data-i18n="cta_gh">Star on GitHub</span></a>
       <a class="btn" href="https://dumps.gripp.link/" data-i18n="cta_live">See it live</a>
@@ -218,47 +189,30 @@ html[lang="en"] [data-lang-show="en"],html[lang="pt-BR"] [data-lang-show="pt-BR"
   </div>
 </section>
 
+<section id="publish">
+  <div class="wrap">
+    <h2 data-i18n="pub_h">Publish from wherever you work</h2>
+    <p class="sub" data-i18n="pub_sub">dumps publishes any self-contained HTML, whoever or whatever wrote it. You keep the files, the domain and the rules.</p>
+    <div class="grid pubs">
+      <div class="card"><h3 data-i18n="p1_h">Command line</h3><p data-i18n="p1_p">Publish a file or a folder and get the link back. Publishing to the same id updates the page in place.</p><pre>dumps publish ./report.html --title "Q3 review"</pre><a class="more" href="https://github.com/grippado/dumps/blob/main/docs/configuration.md" data-href-pt="https://github.com/grippado/dumps/blob/main/docs/pt-BR/configuration.md" data-i18n="p1_a">Configuration</a></div>
+      <div class="card"><h3>MCP</h3><p data-i18n="p2_p">A guest adds your publish host as a connector in their assistant and gets one tool, publish_page. It needs no CLI on their side, and a new page starts off the home. The host needs Cloudflare Access.</p><a class="more" href="https://github.com/grippado/dumps/blob/main/docs/auth.md#publishing-over-mcp" data-href-pt="https://github.com/grippado/dumps/blob/main/docs/pt-BR/auth.md#publicar-por-mcp" data-i18n="p2_a">Publishing over MCP</a></div>
+      <div class="card"><h3 data-i18n="p3_h">HTTP API</h3><p data-i18n="p3_p">A separate publish-only process accepts one HTML page per request behind its own login, without making the person an admin.</p><a class="more" href="https://github.com/grippado/dumps/blob/main/docs/auth.md#publish-only-instance" data-href-pt="https://github.com/grippado/dumps/blob/main/docs/pt-BR/auth.md#inst%C3%A2ncia-s%C3%B3-de-publica%C3%A7%C3%A3o" data-i18n="p3_a">Publish-only instance</a></div>
+      <div class="card"><h3 data-i18n="p4_h">Who can do what</h3><p data-i18n="p4_p">On a publish-only instance, a guest can only update their own pages. When exposed, the admin lives on a separate origin behind a login. Off the home is not private: anyone with the link can open the page.</p><a class="more" href="https://github.com/grippado/dumps/blob/main/docs/security.md" data-href-pt="https://github.com/grippado/dumps/blob/main/docs/pt-BR/security.md" data-i18n="p4_a">Security model</a></div>
+    </div>
+    <p class="sub" style="margin:24px 0 0"><a href="examples/" data-i18n="pub_ex">See examples of what you can publish →</a></p>
+  </div>
+</section>
+
 <section id="agent">
   <div class="wrap">
-    <h2 data-i18n="agent_h">A dump made by a specialist, in your favorite harness</h2>
-    <p class="sub" data-i18n="agent_sub">The same skill builds the page and routes it to the publisher selected by your active profile: a configured dumps server from a personal machine profile with CLI access, native Claude Artifacts or ChatGPT Sites in the signed-in work account when exposed by the harness, or another available publisher. It never switches accounts or silently falls back.</p>
-    <div class="specs">
-      <div class="spec"><b data-i18n="s1_b">Report</b><span data-i18n="s1_s">by a senior analyst</span></div>
-      <div class="spec"><b data-i18n="s2_b">Story</b><span data-i18n="s2_s">by a magazine editor</span></div>
-      <div class="spec"><b data-i18n="s3_b">Slides</b><span data-i18n="s3_s">by a presentation coach</span></div>
-      <div class="spec"><b data-i18n="s4_b">Dashboard</b><span data-i18n="s4_s">by a data viz specialist</span></div>
-      <div class="spec"><b data-i18n="s5_b">Doc</b><span data-i18n="s5_s">by a technical writer</span></div>
-      <div class="spec"><b data-i18n="s6_b">Comparison</b><span data-i18n="s6_s">by a decision advisor</span></div>
-      <div class="spec"><b data-i18n="s7_b">Changelog</b><span data-i18n="s7_s">by a release manager</span></div>
-      <div class="spec"><b data-i18n="s8_b">Landing</b><span data-i18n="s8_s">by a product marketer</span></div>
-    </div>
-    <div class="dial" aria-label="Style dial">
-      <div class="lvl l1"><span class="n">1</span><b data-i18n="d1_b">Classic</b><span data-i18n="d1_s">"conservative, for the board"</span></div>
-      <div class="lvl l2"><span class="n">2</span><b data-i18n="d2_b">Refined</b><span data-i18n="d2_s">"clean, minimal"</span></div>
-      <div class="lvl l3"><span class="n">3</span><b data-i18n="d3_b">Bold</b><span data-i18n="d3_s">the default</span></div>
-      <div class="lvl l4"><span class="n">4</span><b data-i18n="d4_b">Avant-garde</b><span data-i18n="d4_s">"go wild, master innovation"</span></div>
-    </div>
-    <p class="dialnote" data-i18n="dial_note">Set the style in plain words, from conservative to master innovation. It never falls back to the default artifact look: no centered gradient hero, no three identical cards, no emoji icons.</p>
-    <div class="harness">
-      <div class="card"><span class="tag">Claude Code</span><pre>claude plugin marketplace add grippado/dumps
-claude plugin install dump-this@dumps</pre><p data-i18n="h1_p">Install from the plugin marketplace. Then invoke /dump-this:dump-this or ask for a page in plain words.</p></div>
-      <div class="card"><span class="tag">Codex</span><pre>codex plugin marketplace add grippado/dumps
-codex plugin add dump-this@dumps</pre><p data-i18n="h2_p">Install from the plugin marketplace, then ask for a page in plain words. Refresh with codex plugin marketplace upgrade dumps.</p></div>
-      <div class="card"><span class="tag">claude.ai · v1.6.0</span><a class="btn primary small" href="dump-this.zip" download data-i18n="h3_btn">Download dump-this.zip</a><p data-i18n="h3_p">Upload in Settings, Capabilities, Skills. The Artifact stays in the signed-in account and follows its sharing rules.</p></div>
-      <div class="card"><span class="tag">ChatGPT</span><a class="btn small" href="dump-this-chatgpt.txt" data-i18n="h4_btn">Get the instructions</a><p data-i18n="h4_p">Paste into a custom GPT or Project. Use Sites in the active workspace when available; otherwise, the page is delivered in canvas.</p></div>
-    </div>
-    <div class="agent">
-      <div>
-        <h3 class="h3" data-i18n="flow_h">The active account chooses the publisher</h3>
-        <p class="sub" data-i18n="flow_sub">Personal machine profile with CLI access: publish to its configured dumps host, hidden for review. Hosted work profile: use the native Claude Artifact or ChatGPT Site in the account already signed in, when that publisher is exposed. The account or workspace controls visibility; unsupported harnesses return HTML instead of crossing accounts.</p>
-        <p class="sub small" data-i18n-html="publisher_policy">Set <code>DUMP_THIS_PUBLISHER</code>: <code>dumps</code> uses the configured host; <code>native</code> uses the signed-in publisher; <code>file</code> keeps HTML local; <code>auto</code> prefers a native publisher, then a verified CLI. Claude for Work Artifacts stay within their organization. ChatGPT Sites start private; Enterprise public sharing needs workspace permission. <a href="https://support.claude.com/en/articles/9547008-discover-publish-customize-and-share-artifacts">Claude sharing</a> · <a href="https://help.openai.com/en/articles/20001338-managing-chatgpt-sites-for-your-workspace">ChatGPT Sites access</a>.</p>
-        <p class="sub small" data-i18n-html="flow_cli">To publish from the agent, clone the repo and run the installer from its folder: <code>git clone https://github.com/grippado/dumps &amp;&amp; cd dumps &amp;&amp; cli/dumps install-agent all</code></p>
-        <div class="ctas"><a class="btn primary" href="skill/" data-i18n="agent_meet">Meet the specialists</a><a class="btn" href="examples/" data-i18n="agent_examples">See the examples</a><a class="btn" href="https://github.com/grippado/dumps/blob/main/docs/agent.md" data-i18n="agent_doc">Read the skill guide</a></div>
-      </div>
-      <div class="chat" aria-label="Example conversation">
-        <div class="msg u"><span data-i18n="chat_u">Make a dashboard of this week's deploys from deploys.csv.</span></div>
-        <div class="msg a"><span data-i18n="chat_a1">On the personal dumps route: a dashboard with KPI tiles and inline charts from the 42 rows, published hidden for review:</span><br><span class="url">https://dumps.example.com/deploys-w47/</span><br><span data-i18n="chat_a2">Review it and click Publicar in the admin, or run</span> <code>dumps unarchive deploys-w47</code>.</div>
-      </div>
+    <h2 data-i18n="agent_h">Want the page designed for you?</h2>
+    <p class="sub" data-i18n="agent_sub">dump-this is a separate, optional skill that turns a request into a finished HTML page. It works without dumps, and dumps works without it. Install, styles, recipes and specialists live on its own site.</p>
+    <div class="ctas">
+      <a class="btn primary" href="https://grippado.github.io/dump-this/#install" data-href-pt="https://grippado.github.io/dump-this/pt-BR/#install" data-i18n="agent_install">Install dump-this</a>
+      <a class="btn" href="https://grippado.github.io/dump-this/#gallery" data-href-pt="https://grippado.github.io/dump-this/pt-BR/#gallery" data-i18n="agent_gallery">See the gallery</a>
+      <a class="btn" href="https://grippado.github.io/dump-this/marketplace/#recipes" data-href-pt="https://grippado.github.io/dump-this/pt-BR/marketplace/#recipes" data-i18n="agent_recipes">Page recipes</a>
+      <a class="btn" href="https://grippado.github.io/dump-this/marketplace/#styles" data-href-pt="https://grippado.github.io/dump-this/pt-BR/marketplace/#styles" data-i18n="agent_styles">Styles</a>
+      <a class="btn" href="https://github.com/grippado/dumps/blob/main/docs/agent.md" data-href-pt="https://github.com/grippado/dumps/blob/main/docs/pt-BR/agent.md" data-i18n="agent_connect">Connect it to your dumps host</a>
     </div>
   </div>
 </section>
@@ -325,8 +279,7 @@ codex plugin add dump-this@dumps</pre><p data-i18n="h2_p">Install from the plugi
       <ul>
         <li data-i18n="w1">Translate the UI strings (today in Portuguese) and add an i18n table</li>
         <li data-i18n="w2">New recipes: Fly.io, a NAS, frp, a plain VPS with automatic HTTPS</li>
-        <li data-i18n="w3">More dump recipes for the agent skill</li>
-        <li data-i18n="w4">An MCP server and an API to publish from anywhere (on the roadmap)</li>
+        <li><a href="https://github.com/grippado/dump-this/blob/main/CONTRIBUTING.md" data-href-pt="https://github.com/grippado/dump-this/blob/main/CONTRIBUTING.pt-BR.md" data-i18n="w3">Page recipes and styles, in the dump-this repository</a></li>
       </ul>
     </div>
   </div>
@@ -363,10 +316,10 @@ codex plugin add dump-this@dumps</pre><p data-i18n="h2_p">Install from the plugi
 <script>
 (function(){
 var pt={
-nav_live:"Ao vivo",nav_agent:"Skill",nav_examples:"Exemplos",nav_styles:"Estilos",nav_enterprise:"Enterprise",nav_recipes:"Receitas",nav_oss:"Contribuir",
+nav_live:"Ao vivo",nav_publish:"Publicar",nav_examples:"Exemplos",nav_enterprise:"Enterprise",nav_recipes:"Hospedagem",nav_oss:"Contribuir",
 eyebrow:"Open source · auto-hospedado · MIT",
 h1:"Publique qualquer artefato HTML em <em>dumps.SEUDOMINIO</em>",
-lead:"Um comando, ou o seu agente de IA, transforma um relatório, uma história, uns slides ou um dashboard num link no seu próprio domínio. Roda num celular velho, num Raspberry Pi, num VPS ou só no seu notebook.",
+lead:"Um comando, um conector MCP ou uma API HTTP transforma um relatório, uma história, uns slides ou um dashboard num link no seu próprio domínio. Roda num celular velho, num Raspberry Pi, num VPS ou só no seu notebook.",
 cta_gh:"Estrela no GitHub",cta_live:"Ver ao vivo",cta_recipes:"Hospede o seu",
 term_c1:"# publicar uma página",term_c2:"# ou deixar o agente fazer",
 live_h:"Rodando de verdade, num celular na sala",
@@ -383,14 +336,7 @@ c3_h:"Prévias bonitas",c3_p:"Open Graph e Twitter Card injetados em toda págin
 c4_h:"Roda em qualquer lugar",c4_p:"Android com Termux, Linux com systemd, macOS com launchd, ou totalmente local, sem rede nenhuma.",
 c5_h:"Seu login, suas regras",c5_p:"O admin valida o JWT do Cloudflare Access ou a identidade do Tailscale. Dumps e admin ficam em origens separadas.",
 c6_h:"Métricas opcionais",c6_p:"Ligue o GA4 com um ID: visitas, compartilhamentos por canal e modo limpo, sem republicar nada.",
-agent_h:"Um dump feito por especialista, no seu harness favorito",agent_sub:"A mesma skill cria a página e a envia ao publicador escolhido pelo perfil ativo: um servidor dumps configurado num perfil de máquina pessoal com acesso ao CLI, Claude Artifacts ou ChatGPT Sites nativos na conta de trabalho autenticada quando o harness os expuser, ou outro publicador disponível. Ela não troca de conta nem usa um fallback silencioso.",
-s1_b:"Relatório",s1_s:"por um analista sênior",s2_b:"História",s2_s:"por um editor de revista",s3_b:"Slides",s3_s:"por um coach de apresentação",s4_b:"Dashboard",s4_s:"por um especialista em visualização",s5_b:"Documento",s5_s:"por um redator técnico",s6_b:"Comparação",s6_s:"por um conselheiro de decisão",s7_b:"Changelog",s7_s:"por um gerente de release",s8_b:"Landing",s8_s:"por um marketing de produto",
-h1_p:"Instale pelo marketplace de plugins. Depois invoque /dump-this:dump-this ou peça uma página em palavras.",h2_p:"Instale pelo marketplace de plugins, peça uma página em palavras e atualize com codex plugin marketplace upgrade dumps.",h3_btn:"Baixar dump-this.zip",h3_p:"Suba em Configurações, Capacidades, Skills. O Artifact fica na conta autenticada e segue as regras de compartilhamento dela.",h4_btn:"Pegar as instruções",h4_p:"Cole num GPT personalizado ou Projeto. Use Sites no workspace ativo quando disponível; caso contrário, a página é entregue no canvas.",
-d1_b:"Clássico",d1_s:"\"sóbrio, para a diretoria\"",d2_b:"Refinado",d2_s:"\"limpo, minimalista\"",d3_b:"Ousado",d3_s:"o padrão",d4_b:"Experimental",d4_s:"\"inovação máxima\"",
-dial_note:"Escolha o estilo em palavras, do conservador à inovação máxima. Ela nunca cai no visual padrão de artefato: nada de abertura centralizada com gradiente, três cards iguais ou emoji como ícone.",
-flow_cli:'Para publicar a partir do agente, clone o repo e rode o instalador de dentro da pasta dele: <code>git clone https://github.com/grippado/dumps &amp;&amp; cd dumps &amp;&amp; cli/dumps install-agent all</code>',
-flow_h:"O perfil ativo escolhe o publicador",flow_sub:"Perfil de máquina pessoal com acesso ao CLI: publique no host dumps configurado, oculto para revisão. Perfil hospedado de trabalho: use o Claude Artifact ou ChatGPT Site nativo da conta já autenticada quando o harness expuser esse publicador. A conta ou workspace controla a visibilidade; harnesses sem essa capacidade entregam o HTML sem cruzar contas.",publisher_policy:'Defina <code>DUMP_THIS_PUBLISHER</code>: <code>dumps</code> usa o host configurado; <code>native</code> usa o publicador autenticado; <code>file</code> mantém o HTML local; <code>auto</code> prioriza o publicador nativo e depois um CLI verificado. Artifacts do Claude for Work ficam dentro da organização. Sites do ChatGPT começam privados; publicação pública no Enterprise exige permissão do workspace. <a href="https://support.claude.com/en/articles/9547008-discover-publish-customize-and-share-artifacts">Compartilhamento no Claude</a> · <a href="https://help.openai.com/en/articles/20001338-managing-chatgpt-sites-for-your-workspace">Acesso ao ChatGPT Sites</a>.',agent_doc:"Ler o guia da skill",agent_examples:"Ver os exemplos",agent_meet:"Conheça os especialistas",new_b:"Novo",new_s:"dump-this: oito especialistas fazem os seus artefatos, em qualquer harness",
-chat_u:"Faça um dashboard dos deploys desta semana a partir de deploys.csv.",chat_a1:"No perfil pessoal com CLI: montei um dashboard com KPIs e gráficos inline a partir das 42 linhas e publiquei oculto para revisão:",chat_a2:"Revise e clique em Publicar no admin, ou rode",
+new_b:"Opcional",new_s:"o dump-this desenha a página. Ele tem site próprio",pub_h:"Publique de onde você trabalha",pub_sub:"O dumps publica qualquer HTML autocontido, não importa quem ou o que o escreveu. Os arquivos, o domínio e as regras são seus.",p1_h:"Linha de comando",p1_p:"Publique um arquivo ou uma pasta e receba o link. Publicar no mesmo id atualiza a página no lugar.",p1_a:"Configuração",p2_p:"O convidado adiciona o seu host de publicação como conector no assistente e recebe uma ferramenta, publish_page. Não precisa de CLI do lado dele, e a página nova nasce fora da home. O host precisa do Cloudflare Access.",p2_a:"Publicar por MCP",p3_h:"API HTTP",p3_p:"Um processo separado, só de publicação, recebe uma página HTML por pedido atrás de um login próprio, sem tornar a pessoa admin.",p3_a:"Instância só de publicação",p4_h:"Quem pode o quê",p4_p:"Numa instância só de publicação, o convidado só atualiza as próprias páginas. Quando exposto, o admin fica em outra origem, atrás de login. Fora da home não é privado: quem tem o link abre a página.",p4_a:"Modelo de segurança",pub_ex:"Veja exemplos do que dá para publicar →",agent_h:"Quer que a página venha desenhada?",agent_sub:"O dump-this é uma skill separada e opcional que transforma um pedido em uma página HTML pronta. Ela funciona sem o dumps, e o dumps funciona sem ela. Instalação, estilos, receitas e especialistas ficam no site dela.",agent_install:"Instalar o dump-this",agent_gallery:"Ver a galeria",agent_recipes:"Receitas de página",agent_styles:"Estilos",agent_connect:"Conectar ao seu host dumps",
 built_with:"Feito de ponta a ponta com",
 rec_h:"Receitas para o seu dumps.SEUDOMINIO",rec_sub:"Escolha a máquina que você tem e o jeito de chegar nela. Cada receita é um doc no repo.",
 r1_t:"Celular velho",r1_p:"O setup original: serviços runit, Caddy, Cloudflare Tunnel e Access na frente do admin.",
@@ -404,7 +350,7 @@ start_h:"Experimente local em um minuto",start_sub:"Você precisa de Go e bash. 
 start_4:"Abra http://localhost:8090 para os dumps e http://localhost:8091/_dumps/ para o admin.",
 oss_h:"Feito em aberto, pronto para o seu PR",oss_sub:"O dumps é MIT. A saída de cada renderizador é fixada por arquivos golden, o CI roda gofmt, vet, shellcheck e o race detector, e a documentação existe em inglês e português.",
 oss_cta:"Como contribuir",oss_issues:"Issues abertas",
-wanted_h:"Boas primeiras contribuições",w1:"Traduzir os textos da interface (hoje em português) e criar uma tabela de i18n",w2:"Novas receitas: Fly.io, um NAS, frp, um VPS simples com HTTPS automático",w3:"Mais receitas de dump para a skill do agente",w4:"Um servidor MCP e uma API para publicar de qualquer lugar (no roadmap)",
+wanted_h:"Boas primeiras contribuições",w1:"Traduzir os textos da interface (hoje em português) e criar uma tabela de i18n",w2:"Novas receitas: Fly.io, um NAS, frp, um VPS simples com HTTPS automático",w3:"Receitas de página e estilos, no repositório do dump-this",
 rev_h:"Agentes de review para quem contribui",rev_sub:"O repo inclui subagentes do Claude Code, somente leitura, que revisam uma mudança como um mantenedor faria: o CLI, o fluxo de instalação, a fronteira do servidor e os docs. São checklists, não substituem o make check nem o CI.",rev_cta:"Ver .claude/agents",
 more_h:"Mais da mesma oficina",more_sub:"O dumps foi feito de ponta a ponta com o flux: cada fatia foi refinada, construída, revisada e iterada com ele. Essas ferramentas moram lado a lado.",
 flux_p:"Uma família de comandos para agentes de IA (review, iterate, refine, build) como plugin para Claude Code, Cursor e Codex.",
@@ -419,6 +365,7 @@ var dict=lang==="pt-BR"?pt:en;
 document.documentElement.lang=lang;
 document.querySelectorAll("[data-i18n]").forEach(function(el){var k=el.getAttribute("data-i18n");if(dict[k]!=null)el.textContent=dict[k]});
 document.querySelectorAll("[data-i18n-html]").forEach(function(el){var k=el.getAttribute("data-i18n-html");if(dict[k]!=null)el.innerHTML=dict[k]});
+document.querySelectorAll("[data-href-pt]").forEach(function(el){if(!el.hasAttribute("data-href-en"))el.setAttribute("data-href-en",el.getAttribute("href"));el.setAttribute("href",el.getAttribute(lang==="pt-BR"?"data-href-pt":"data-href-en"))});
 document.querySelectorAll("[data-set-lang]").forEach(function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-set-lang")===lang))});
 try{localStorage.setItem("dumps-lang",lang)}catch(e){}
 }

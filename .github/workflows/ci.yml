@@ -30,7 +30,6 @@ jobs:
         run: |
           v=$(jq -r .version agents/plugins/dump-this/plugin.json)
           grep -qxF "  version: \"$v\"" agents/plugins/dump-this/skills/dump-this/SKILL.md
-          grep -qF "claude.ai · v$v<" site/index.html
       - name: dump-this mirror matches the pinned tag
         run: bash scripts/check-dump-this-mirror.sh
       - name: test

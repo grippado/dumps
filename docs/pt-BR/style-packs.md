@@ -2,7 +2,7 @@
 
 Um pacote de estilo é um guia de apresentação reutilizável para a skill `dump-this`. Ele reúne tokens de design, voz, exemplos e regras de composição que o agente aplica ao artefato. O pacote declara quais formatos de conteúdo suporta e define instruções para os quatro níveis atuais do dial de estilo.
 
-O formato tem versão própria, independente da skill. O primeiro exemplo público é [`field-notes.json`](../../agents/plugins/dump-this/skills/dump-this/style-packs/field-notes.json), um pacote para landing pages que pode ser visualizado na [biblioteca de estilos](https://grippado.github.io/dumps/style-packs/).
+O formato tem versão própria, independente da skill. O primeiro exemplo público é [`field-notes.json`](../../agents/plugins/dump-this/skills/dump-this/style-packs/field-notes.json), um pacote para landing pages que pode ser visualizado na [biblioteca de estilos](https://grippado.github.io/dump-this/style-packs/).
 
 ## Estrutura do pacote
 

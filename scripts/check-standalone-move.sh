@@ -7,7 +7,8 @@ ok=0; bad=0
 check() { if [ "$2" = "0" ]; then echo "ok   $1"; ok=$((ok+1)); else echo "FAIL $1"; bad=$((bad+1)); fi; }
 
 grep -q "http-equiv=\"refresh\" content=\"0; url=$new\"" "$page" && grep -q "rel=\"canonical\" href=\"$new\"" "$page"; check "old skill page redirects to the standalone site and declares it canonical" "$?"
-[ "$(grep -rl 'http-equiv="refresh"' "$root/site" | wc -l | tr -d ' ')" = "1" ]; check "only the old skill page redirects" "$?"
+[ "$(grep -rl 'http-equiv="refresh"' "$root/site" | wc -l | tr -d ' ')" = "2" ] && grep -q "http-equiv=\"refresh\" content=\"0; url=${new}style-packs/\"" "$root/site/style-packs/index.html"; check "only the old skill and style pack pages redirect" "$?"
+grep -qF "href=\"${new}" "$root/site/index.html" && ! grep -Eq 'plugin (marketplace )?(add|install)|install-agent|href="(skill|style-packs)/"' "$root/site/index.html"; check "the landing links out to dump-this and carries no install tutorial" "$?"
 grep -q 'location.replace' "$page"; check "redirect does not depend on script" "$((1 - $? ))"
 grep -q "href=\"${new}#install\"" "$page"; check "redirect page links the new install section" "$?"
 grep -q 'claude plugin install dump-this@dumps' "$page" && grep -q 'codex plugin marketplace add grippado/dumps' "$page"; check "legacy install commands stay readable on the redirect page" "$?"
