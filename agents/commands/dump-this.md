@@ -9,5 +9,5 @@ Read the style from my words (for example "sóbrio", "ousado", "inovação máxi
 poster"); with no style words, use the bold default.
 If nothing was given, dump the most useful artifact from the current conversation.
 Before delivering, ask me where to publish, as the skill describes, including its exceptions (for
-example, my words already name one destination with `--to <name>`). When the skill asks, do not
+example, my words already name exactly one destination). When the skill asks, do not
 publish before my answer.

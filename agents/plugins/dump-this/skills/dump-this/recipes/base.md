@@ -5,7 +5,10 @@ often on a phone, with no context. It has to work offline once loaded and look f
 
 ## Structure
 
-- One `index.html`. Images or data next to it in the same folder, referenced by relative path.
+- One `index.html` with everything inlined (SVG for graphics, small data URIs when an image is
+  unavoidable). A single file is the most portable shape: some publishers take only one file, so
+  never assume a folder will be accepted. Add files next to it only when the page truly needs them
+  and the chosen destination takes a folder.
 - Inline CSS and JS. If a library is truly needed, load it from a major CDN pinned to an exact
   version (for example `https://cdn.jsdelivr.net/npm/chart.js@4.4.6`). Prefer no library.
 - `<html lang>` matching the content, `<meta charset="utf-8">`, a viewport meta, a real `<title>`
@@ -39,7 +42,7 @@ often on a phone, with no context. It has to work offline once loaded and look f
 ## Finish
 
 - Headings are semantic (`h1` once, then `h2`, `h3`). Links have meaningful text.
-- Images have `alt`. Interactive controls are buttons, reachable by keyboard, with visible focus.
+- Images the user provided follow [`images.md`](images.md). Images have `alt`. Interactive controls are buttons, reachable by keyboard, with visible focus.
 - `@media print` hides navigation and keeps content readable.
 - Motion only with purpose, and none under `prefers-reduced-motion: reduce`.
 - No console errors. No placeholder text left behind.

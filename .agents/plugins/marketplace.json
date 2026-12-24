@@ -9,7 +9,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/grippado/dump-this.git",
-        "ref": "v1.3.0"
+        "ref": "v1.4.1"
       },
       "policy": {
         "installation": "AVAILABLE",
