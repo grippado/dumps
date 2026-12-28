@@ -164,11 +164,17 @@ PATH with `ln -s "$PWD/cli/dumps" ~/.local/bin/dumps`.
 
 ## claude.ai (Skills)
 
+Start at the [install section of the dump-this page](https://grippado.github.io/dump-this/#install): it leads to the listing in the Anthropic
+plugin directory. That directory build does not publish to a dumps server. The manual alternative
+below is the build from this repository, for those who publish from claude.ai through the
+[dumps connector](../agents/plugins/dump-this/skills/dump-this/publishers/dumps-connector.md). Keep only one of the two.
+
 1. Download [dump-this.zip](https://grippado.github.io/dumps/dump-this.zip) (built from this
    repo on every release of the landing page). The version is in the `SKILL.md` frontmatter. To
    update, upload the new zip again: claude.ai does not refresh it by itself.
-2. In claude.ai, open Settings, Capabilities, Skills, and upload the zip. Skills must be enabled
-   for your account or organization.
+2. Upload the zip in claude.ai, following [Anthropic's help on skills](https://support.claude.com/en/articles/12512180-use-skills-in-claude): the menu has moved
+   between versions of the interface. Skills and code execution must be enabled for your account or
+   organization.
 3. In a chat, ask "dump this as a dashboard" or attach a file and ask for a report.
 
 Claude builds the page as an HTML Artifact in the signed-in account. Sharing follows that

@@ -19,8 +19,9 @@ dashboards, and more). It works in your favorite harness, with or without a dump
   grippado/dumps` and `codex plugin add dump-this@dumps`. Update with `claude plugin update
   dump-this@dumps` or `codex plugin marketplace upgrade dumps`. The zip remains available for
   claude.ai. See [docs/agent.md](docs/agent.md).
-- **claude.ai:** upload [dump-this.zip](https://grippado.github.io/dumps/dump-this.zip) in
-  Settings, Capabilities, Skills, and get a native Artifact in the signed-in account.
+- **claude.ai:** install dump-this from the Anthropic directory, [as its page shows](https://grippado.github.io/dump-this/#install).
+  To publish from claude.ai to your own dumps server through the connector, the directory build is
+  not enough: upload [dump-this.zip](https://grippado.github.io/dumps/dump-this.zip) by hand instead ([docs/agent.md](docs/agent.md#claudeai-skills)).
 - **ChatGPT:** paste [dump-this-chatgpt.txt](https://grippado.github.io/dumps/dump-this-chatgpt.txt)
   into a custom GPT or a Project. Use Sites in the active workspace when available; otherwise get
   the page in canvas.
