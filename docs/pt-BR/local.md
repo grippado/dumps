@@ -115,7 +115,13 @@ dumps thumb <id> --image capa.jpg
 dumps thumb --missing
 ```
 
-A primeira forma fotografa, na sua máquina, uma cópia do conteúdo que está no servidor (exige `python3`). A página pode ser de outro publicador, então o Chrome só alcança os arquivos daquele dump: nada de arquivos locais, serviços locais ou rede. Fontes e imagens que a página carrega de outros sites não aparecem; nesse caso, use `--image`. O servidor confere a imagem (JPEG, 16:10, de 320x200 a 1920x1200), regrava e só escreve a imagem e o manifest. A página em si não muda, então a prévia do link (`og:image`) só ganha a imagem na próxima publicação.
+A primeira forma fotografa, na sua máquina, uma cópia do conteúdo que está no servidor (exige `python3`). A página pode ser de outro publicador, então o Chrome só alcança os arquivos daquele dump: nada de arquivos locais, serviços locais ou rede. Fontes e imagens que a página carrega de outros sites não aparecem; nesse caso, use `--image`. O servidor confere a imagem (JPEG, 16:10, de 320x200 a 1920x1200), regrava e escreve a imagem, o manifest e as tags de prévia que o próprio dumps pôs nas páginas (`og:image`, com tamanho e texto alternativo, e `twitter:card`). Seu conteúdo, as tags que você escreveu, o autor, as datas e a visibilidade na home não mudam. Se a página declara o próprio `og:image`, ele fica.
+
+Um dump que já tinha miniatura mas não tinha `og:image` (posta por um `dumpsd` antigo) se corrige rodando `dumps thumb <id>` de novo. O `dumps thumb --missing` também pega os dumps que só têm a capa genérica.
+
+Uma página publicada por HTTPS ou MCP sem JPEG ganha uma capa genérica desenhada pelo servidor: formas geométricas escolhidas pelo id da página, sem executar a página nem buscar nada. Uma miniatura real a substitui. Uma página que declara o próprio `og:image` não ganha capa. A publicação por ssh sem navegador continua com o placeholder.
+
+A prévia do link só funciona se o endereço da miniatura abrir sem login. Com `--serve-dumps`, as miniaturas seguem a mesma regra de acesso do dump. Os crawlers guardam prévias, então um link já compartilhado pode manter o card antigo por um tempo.
 
 ## Observações
 

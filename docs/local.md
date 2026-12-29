@@ -115,7 +115,13 @@ dumps thumb <id> --image cover.jpg
 dumps thumb --missing
 ```
 
-The first form screenshots a copy of the content that is on the server, on your machine (it needs `python3`). The page may come from another publisher, so Chrome reaches only the files of that dump: no local files, no local services and no network. Fonts or images the page loads from other sites do not show; use `--image` then. The server checks the image (JPEG, 16:10, from 320x200 to 1920x1200), re-encodes it, and writes only the image and the manifest. The page itself does not change, so its link preview (`og:image`) gets the image only on the next publish.
+The first form screenshots a copy of the content that is on the server, on your machine (it needs `python3`). The page may come from another publisher, so Chrome reaches only the files of that dump: no local files, no local services and no network. Fonts or images the page loads from other sites do not show; use `--image` then. The server checks the image (JPEG, 16:10, from 320x200 to 1920x1200), re-encodes it, and writes the image, the manifest and the link preview tags that dumps itself added to the pages (`og:image` and its size and alt text, and `twitter:card`). Your content, the tags you wrote, the author, the dates and the home visibility do not change. If a page declares its own `og:image`, that one stays.
+
+A dump that already had a thumbnail but no `og:image` (added with an older `dumpsd`) is fixed by running `dumps thumb <id>` again. `dumps thumb --missing` also picks the dumps that only have the generic cover.
+
+A page published over HTTPS or MCP without a JPEG gets a generic cover drawn by the server: geometric shapes picked from the page id, without running the page or fetching anything. A real thumbnail replaces it. A page that declares its own `og:image` gets none. Publishing over ssh without a browser still shows the placeholder.
+
+The link preview works only when the address of the thumbnail opens without login. With `--serve-dumps`, thumbnails follow the same access rule as the dump. Crawlers cache previews, so a link already shared may keep the old card for a while.
 
 ## Notes
 

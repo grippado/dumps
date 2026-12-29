@@ -67,7 +67,7 @@ Um manifest tem este formato:
 }
 ```
 
-`kind` é `file` ou `dir`. `source` é `cli` ou `agent`: `dumps publish --source agent` grava `agent`, e republicar sem a flag mantém o valor anterior. Manifests gravados antes de esse campo existir não têm `source`. `thumb_v` só existe depois de um `dumps thumb`: ele dá versão ao link da imagem na home, porque ali o `updated` não muda. Um dump publicado por HTTPS também tem `publisher`, a identidade que o modo de login devolveu (veja [Fluxo do publish por HTTPS](#fluxo-do-publish-por-https)).
+`kind` é `file` ou `dir`. `source` é `cli` ou `agent`: `dumps publish --source agent` grava `agent`, e republicar sem a flag mantém o valor anterior. Manifests gravados antes de esse campo existir não têm `source`. `thumb_v` só existe depois de um `dumps thumb`: ele dá versão ao link da imagem na home, porque ali o `updated` não muda. `thumb_auto` marca a capa genérica que o `dumpsd` desenha quando uma publicação por HTTPS ou MCP chega sem imagem. Um dump publicado por HTTPS também tem `publisher`, a identidade que o modo de login devolveu (veja [Fluxo do publish por HTTPS](#fluxo-do-publish-por-https)).
 
 ## Fluxo do publish
 
